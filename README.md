@@ -58,7 +58,7 @@ The repository contains two independent parts:
 
 ### 📦 Release artifacts
 
-Each tagged release publishes exactly three assets:
+The v2.0.0 release publishes exactly three assets:
 
 - `app-debug.apk` — installable debug-signed Android build.
 - `app-release.aab` — Play Console upload bundle.
