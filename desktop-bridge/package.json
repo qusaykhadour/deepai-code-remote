@@ -1,0 +1,25 @@
+{
+  "name": "deepai-code-remote-control-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local desktop bridge that exposes the DeepAI Code app to the Android remote control app over CDP, HTTP and WebSocket.",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "tunnel": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "cloudflared": "^0.7.3",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "playwright-core": "^1.65.1",
+    "qrcode-terminal": "^0.12.0",
+    "ws": "^8.23.1"
+  }
+}

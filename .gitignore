@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Secrets
+.env
+desktop-bridge/.env
+desktop-bridge/.env.*.tmp
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Android
+android-app/.gradle/
+android-app/.kotlin/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+android-app/.idea/
+android-app/captures/
+*.iml
