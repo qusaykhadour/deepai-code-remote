@@ -5,6 +5,8 @@ node_modules/
 .env
 desktop-bridge/.env
 desktop-bridge/.env.*.tmp
+desktop-bridge/.bridge-data/
+desktop-bridge/tmp-*
 
 # Logs and OS files
 *.log

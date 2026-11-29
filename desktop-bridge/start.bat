@@ -1,10 +1,10 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title DeepAI Code Remote Control - Desktop Bridge
+title DeepAI Code Remote - Desktop Bridge
 cd /d "%~dp0"
 
 echo ==========================================================
-echo   DeepAI Code Remote Control - Desktop Bridge
+echo   DeepAI Code Remote - Desktop Bridge
 echo ==========================================================
 echo.
 
@@ -12,6 +12,14 @@ where node >nul 2>&1
 if errorlevel 1 (
     echo Node.js 18 or newer is required.
     echo Download it from https://nodejs.org and run this file again.
+    echo.
+    pause
+    exit /b 1
+)
+node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 18 ? 0 : 1)"
+if errorlevel 1 (
+    echo Node.js 18 or newer is required. Installed version is too old.
+    echo Download the current LTS from https://nodejs.org and run this file again.
     echo.
     pause
     exit /b 1
@@ -91,7 +99,7 @@ rem Install dependencies once, then start the bridge.
 rem ---------------------------------------------------------------------------
 :server
 echo.
-if not exist "node_modules\express\package.json" (
+if not exist "node_modules\http-proxy\package.json" (
     echo Installing dependencies...
     call npm install
     if errorlevel 1 (

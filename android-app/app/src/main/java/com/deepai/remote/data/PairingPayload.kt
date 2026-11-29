@@ -1,21 +1,17 @@
 package com.deepai.remote.data
 
+import android.net.Uri
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
 /**
- * The JSON object printed below the pairing QR code by desktop-bridge.
+ * The unified pairing document produced by desktop-bridge v2.1.0.
  *
- * Example:
- * {
- *   "localUrl": "http://bridge.local:8080",
- *   "tailscaleUrl": "http://<tailscale-ip>:8080",
- *   "publicUrl": "https://random-words.trycloudflare.com",
- *   "gistRawUrl": "https://gist.githubusercontent.com/.../raw/pairing.json",
- *   "token": "43-character-base64url-token"
- * }
+ * New QR codes contain the bridge token and up to three routes to the same
+ * authenticated workspace. The parser also accepts a deep link and keeps the
+ * legacy Gist field so pairings saved by older versions remain readable.
  */
 @Serializable
 data class PairingPayload(
@@ -26,27 +22,32 @@ data class PairingPayload(
     val gistRawUrl: String? = null,
     val token: String = "",
 ) {
-    /**
-     * Returns a trimmed, validated copy. Returns null when any required field
-     * is missing or malformed. A public URL is optional because the bridge can
-     * be started with --no-tunnel, or the tunnel may not be ready yet.
-     */
     fun normalized(): PairingPayload? {
         if (protocol < 2) return null
-        val cleanLocal = normalizeBaseUrl(localUrl) ?: return null
+
+        val cleanLocal = localUrl.trim().takeIf { it.isNotEmpty() }
+            ?.let { normalizeBaseUrl(it) ?: return null }
         val cleanTailscale = tailscaleUrl
-            ?.takeIf { it.isNotBlank() }
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
             ?.let { normalizeBaseUrl(it) ?: return null }
         val cleanPublic = publicUrl
-            ?.takeIf { it.isNotBlank() }
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
             ?.let { normalizeBaseUrl(it) ?: return null }
         val cleanGist = gistRawUrl
-            ?.takeIf { it.isNotBlank() }
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
             ?.takeIf { NetworkPolicy.isGistUrl(it) }
         val cleanToken = token.trim()
         if (cleanToken.length < MIN_TOKEN_LENGTH) return null
+
+        if (cleanLocal == null && cleanTailscale == null && cleanPublic == null) {
+            return null
+        }
         return copy(
-            localUrl = cleanLocal,
+            protocol = 3,
+            localUrl = cleanLocal.orEmpty(),
             tailscaleUrl = cleanTailscale,
             publicUrl = cleanPublic,
             gistRawUrl = cleanGist,
@@ -55,7 +56,6 @@ data class PairingPayload(
     }
 
     companion object {
-        /** desktop-bridge rejects tokens shorter than this. */
         const val MIN_TOKEN_LENGTH = 16
 
         @OptIn(ExperimentalSerializationApi::class)
@@ -65,21 +65,72 @@ data class PairingPayload(
             explicitNulls = false
         }
 
-        /** Parses a QR payload, including a payload pasted by hand. */
+        /** Parses a QR JSON document, a deep link, or a bridge URL with fields. */
         fun parse(raw: String): PairingPayload? {
             val trimmed = raw.trim()
-            if (!trimmed.startsWith("{")) return null
-            return runCatching {
-                json.decodeFromString<PairingPayload>(trimmed).normalized()
-            }.getOrNull()
+            if (trimmed.isEmpty()) return null
+            if (trimmed.startsWith("{")) {
+                return runCatching {
+                    json.decodeFromString<PairingPayload>(trimmed).normalized()
+                }.getOrNull()
+            }
+            return parseLink(trimmed)?.normalized()
         }
 
-        /**
-         * Accepts full URLs and bare hosts. Bare hosts that look like IPv4
-         * addresses, localhost or .local names default to http; other hosts
-         * default to https. Query strings and fragments are removed so a token
-         * pasted into a URL can never be stored twice.
-         */
+        private fun parseLink(raw: String): PairingPayload? {
+            val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
+            val scheme = uri.scheme?.lowercase() ?: return null
+
+            if (scheme == "deepai-remote" || scheme == "deepai-code") {
+                val fragmentParams = uri.fragment
+                    ?.let { runCatching { Uri.parse("?$it") }.getOrNull() }
+                fun param(vararg names: String): String? = names.firstNotNullOfOrNull { name ->
+                    uri.getQueryParameter(name)?.takeIf { it.isNotBlank() }
+                        ?: fragmentParams?.getQueryParameter(name)?.takeIf { it.isNotBlank() }
+                }
+                val token = param("token", "pairingToken", "pairing_token", "credential")
+                    ?: return null
+                return PairingPayload(
+                    protocol = 3,
+                    localUrl = param("localUrl", "local") ?: "",
+                    tailscaleUrl = param("tailscaleUrl", "tailscale"),
+                    publicUrl = param("publicUrl", "public"),
+                    token = token,
+                )
+            }
+
+            if (scheme != "http" && scheme != "https") return null
+            // The official desktop pairing page is not a remote-bridge link.
+            if (uri.path?.startsWith("/pair") == true) return null
+            if (uri.path?.endsWith("/__bridge/connect") == true) {
+                val fragment = uri.fragment.orEmpty()
+                val token = Uri.parse("?$fragment").getQueryParameter("token")
+                    ?: fragment.takeIf { it.isNotBlank() }
+                    ?: return null
+                return PairingPayload(
+                    protocol = 3,
+                    localUrl = if (scheme == "http") "${uri.scheme}://${uri.authority}" else "",
+                    publicUrl = if (scheme == "https") "${uri.scheme}://${uri.authority}" else null,
+                    token = token,
+                )
+            }
+
+            val token = uri.getQueryParameter("token")
+                ?.takeIf { it.isNotBlank() }
+                ?: return null
+            val base = "${uri.scheme}://${uri.authority}"
+            val local = uri.getQueryParameter("localUrl") ?: uri.getQueryParameter("local")
+            val tail = uri.getQueryParameter("tailscaleUrl") ?: uri.getQueryParameter("tailscale")
+            val public = uri.getQueryParameter("publicUrl") ?: uri.getQueryParameter("public")
+            return PairingPayload(
+                protocol = 3,
+                localUrl = local ?: if (scheme == "http") base else "",
+                tailscaleUrl = tail,
+                publicUrl = public ?: if (scheme == "https") base else null,
+                token = token,
+            )
+        }
+
         fun normalizeBaseUrl(raw: String): String? = NetworkPolicy.normalizeBaseUrl(raw)
     }
 }

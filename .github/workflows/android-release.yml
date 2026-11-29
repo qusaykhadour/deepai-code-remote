@@ -48,6 +48,9 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build debug APK and release AAB
         run: ./gradlew assembleDebug bundleRelease --no-daemon --stacktrace
 
@@ -65,8 +68,10 @@ jobs:
           zip -r ../deepai-desktop-bridge.zip . \
             -x 'node_modules/*' \
             -x '.env' \
+            -x '.bridge-data/*' \
             -x 'logs/*' \
             -x '*.log' \
+            -x 'tmp-*' \
             -x '.DS_Store'
           cd ..
           ls -lh deepai-desktop-bridge.zip

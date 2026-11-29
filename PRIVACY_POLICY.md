@@ -1,68 +1,95 @@
 # Privacy Policy
 
-DeepAI Code Remote is a self-hosted remote control for the DeepAI Code desktop
-app. This policy describes the Android client in this repository and the
-optional desktop bridge.
+DeepAI Code Remote is a self-hosted Android client and desktop bridge for the
+DeepAI Code desktop app. This policy describes the Android app and the bridge
+in this repository.
 
-Last updated: 2026-01-01
+Last updated: 2026-11-29
+
+Public copy: https://gist.github.com/qusaykhadour/0361cf29cc20126873fd1e52d90e775b
 
 ## Summary
 
 - No account, analytics, advertising, or crash-reporting SDK.
-- No chat database is kept on the phone.
-- The pairing token is encrypted with a key held by Android Keystore.
-- Camera frames are processed on-device and are never uploaded.
-- Data goes only to the bridge you pair with, and through the tunnel you choose.
+- No separate chat database is kept by the app.
+- The bridge pairing token is encrypted with a key held by Android Keystore.
+- Camera frames are decoded on-device and are never uploaded.
+- Workspace data goes only to the bridge you paired with, through the network
+  path you choose.
 
 ## Data stored on the phone
 
 The app stores:
 
-- the bridge local, Tailscale, public, and optional Gist URLs;
-- the pairing token, encrypted with AES-256-GCM using a non-exportable Android
-  Keystore key.
+- the bridge local, Tailscale, and public URLs;
+- the bridge pairing token, encrypted with AES-256-GCM using a non-exportable
+  Android Keystore key.
 
 The token ciphertext is kept in Preferences DataStore. Android backup is
-disabled for the app, so these values are not copied into cloud backups. All
-values are removed when you choose Change pairing.
+disabled, so these values are not copied into cloud backups. Unpairing removes
+the saved endpoints, the encrypted token, and the bridge WebView cookies and
+site data.
+
+The WebView can retain workspace site data, cache, and the bridge session cookie
+while you are paired, including content you create in the workspace. This data
+is cleared on unpair.
 
 ## Data sent to the desktop bridge
 
-When you use the app, it sends:
+When you use the workspace, the app sends:
 
-- the pairing token on every REST request and WebSocket connection;
-- commands you type, chat selections, model and permission-mode changes;
-- New chat requests and normalized screen-tap coordinates;
-- status, chat, history, and screen requests.
+- the bridge session cookie on HTTP requests and WebSocket connections;
+- the pages, messages, prompts, and settings you enter in the workspace;
+- files you explicitly choose to upload;
+- requests to download files you choose;
+- pairing data from the QR code or pasted pairing link.
 
-The bridge runs on hardware you control. It reads the DeepAI Code desktop UI and
-returns the requested content. The project does not operate a central server.
+The bridge runs on hardware you control. It forwards HTTP and WebSocket
+traffic to the local DeepAI Code server and does not operate a central relay.
+
+The desktop backend session cookie is held by the bridge and is not sent to
+the phone.
 
 ## Camera
 
-The camera is used only to scan the pairing QR code. A rationale is shown before
-the first permission request, and manual entry is always available. QR frames
-are decoded on-device with Google ML Kit; frames and images are not uploaded or
-stored by this app.
+The camera is used only to scan the pairing QR code. A rationale is shown
+before the first permission request, and manual entry is always available.
+
+QR frames are decoded on-device with Google ML Kit. Frames and images are not
+uploaded or stored by this app.
 
 ## Network connections
 
 - On the local network and over Tailscale, the bridge normally uses HTTP. The
-  token authenticates every request.
-- Outside those networks, the app requires HTTPS/WSS through the Cloudflare
-  Quick Tunnel.
-- If you configure a private Gist fallback, the app reads it over HTTPS. The
-  Gist contains only bridge URLs and version metadata. It never contains the
-  pairing token.
+  bridge session authenticates every request.
+- Public access uses HTTPS and WSS through a Cloudflare Quick Tunnel.
 - Cloudflare and your network operator may process connection metadata under
   their own policies. This project does not receive that data.
+- The app connects only to the bridge URL you paired with. The DeepAI Code
+  desktop app may contact DeepAI services under its own privacy policy.
+
+## Files and downloads
+
+Uploads use the Android system file picker and are sent only after you choose a
+file. Downloads are handed to the Android DownloadManager. Android 10 and newer save
+them to the public Downloads collection; older releases use app-specific
+storage. The app does not request broad storage access.
+
+## Permissions
+
+- Camera: optional QR scanning.
+- Internet and network state: connect to the bridge and detect network changes.
+
+The app does not request contacts, location, microphone, SMS, or broad file
+access.
 
 ## What the app does not do
 
 - It does not create an account or collect an email address.
 - It does not sell, share, or use data for advertising.
-- It does not read your contacts, location, files, or microphone.
-- It does not keep a copy of your chat history after the app process stops.
+- It does not include third-party analytics or tracking SDKs.
+- It does not create its own chat database; WebView site data may remain until
+  you unpair.
 
 ## Children
 
@@ -70,11 +97,15 @@ The app is a developer tool and is not directed to children under 13.
 
 ## Changes
 
-Material changes will be documented in the repository and in the app release
+Material changes will be documented in this repository and in the app release
 notes.
 
 ## Contact
 
-Open an issue in the project repository:
+Open an issue or comment on the public policy page:
 
-https://github.com/qusaykhadour/deepai-code-remote/issues
+https://gist.github.com/qusaykhadour/0361cf29cc20126873fd1e52d90e775b
+
+GitHub profile:
+
+https://github.com/qusaykhadour

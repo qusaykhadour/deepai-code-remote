@@ -5,10 +5,10 @@
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**
 
--keepclassmembers class com.deepai.remote.data.model.** {
+-keepclassmembers class com.deepai.remote.data.PairingPayload {
     *** Companion;
 }
--keepclasseswithmembers class com.deepai.remote.data.model.** {
+-keepclasseswithmembers class com.deepai.remote.data.PairingPayload {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class com.deepai.remote.data.model.**$$serializer { *; }
+-keep,includedescriptorclasses class com.deepai.remote.data.PairingPayload$$serializer { *; }

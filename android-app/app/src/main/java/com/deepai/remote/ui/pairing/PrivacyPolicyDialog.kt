@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 private const val POLICY_URL =
-    "https://github.com/qusaykhadour/deepai-code-remote/blob/main/PRIVACY_POLICY.md"
+    "https://gist.github.com/qusaykhadour/0361cf29cc20126873fd1e52d90e775b"
 
 @Composable
 fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
@@ -40,13 +40,16 @@ fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
                 PolicySection(
                     title = "What the app stores",
                     body = "The bridge addresses and an encrypted pairing token are saved on this " +
-                        "phone. The token is encrypted with a key held by Android Keystore.",
+                        "phone. The token is encrypted with a key held by Android Keystore. " +
+                        "The WebView keeps the bridge session cookie and normal site data for the " +
+                        "workspace while you are paired. Unpairing clears cookies, site data, " +
+                        "cache, history, and form data.",
                 )
                 PolicySection(
                     title = "What leaves the phone",
-                    body = "Commands, chat text, and screen taps go only to the desktop bridge you " +
-                        "paired with. The camera is used only for the pairing QR code and frames " +
-                        "are processed on-device by ML Kit.",
+                    body = "Chat text, uploads, downloads, and workspace traffic go only to the " +
+                        "desktop bridge you paired with. The camera is used only for the pairing " +
+                        "QR code and frames are processed on-device by ML Kit.",
                 )
                 PolicySection(
                     title = "Cloud tunnel",
@@ -55,14 +58,10 @@ fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
                         "authenticates every request and HTTPS protects the connection.",
                 )
                 PolicySection(
-                    title = "Optional Gist fallback",
-                    body = "A private Gist can hold the latest bridge URLs. It never contains the " +
-                        "pairing token, and the app reads it only over HTTPS.",
-                )
-                PolicySection(
                     title = "No analytics",
                     body = "The app has no advertising, analytics, crash reporting, or third-party " +
-                        "tracking SDK. It keeps no chat database on the phone.",
+                        "tracking SDK. It keeps no chat database on the phone. Uploaded files are " +
+                        "sent only after you choose them.",
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -88,7 +87,7 @@ fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
                     }
                     onDismiss()
                 },
-            ) { Text("Open on GitHub") }
+            ) { Text("Open policy") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Close") }

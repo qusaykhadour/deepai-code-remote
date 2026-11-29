@@ -93,5 +93,5 @@ if ($StartBridgeNow) {
 }
 
 Write-Host ""
-Write-Host "Done. Pair the phone with the QR code printed in logs\bridge.log,"
-Write-Host "or run start.bat once to see the QR code in a console."
+Write-Host "Done. Open http://127.0.0.1:3774/__bridge/pairing on this computer"
+Write-Host "to display the pairing QR. The hidden launcher does not write it to the log."

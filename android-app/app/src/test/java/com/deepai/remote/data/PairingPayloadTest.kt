@@ -57,6 +57,17 @@ class PairingPayloadTest {
     }
 
     @Test
+    fun cloudOnlyPayloadKeepsCloudMode() {
+        val payload = PairingPayload.parse(
+            """{"protocol":3,"publicUrl":"https://bridge.example.com","token":"$testValue"}""",
+        )
+        assertNotNull(payload)
+        assertEquals("", payload!!.localUrl)
+        assertEquals("https://bridge.example.com", payload.publicUrl)
+        assertEquals(BridgeMode.CLOUD, payload.bridgeEndpoints().single().mode)
+    }
+
+    @Test
     fun rejectsOldPairingProtocol() {
         assertNull(
             PairingPayload.parse(

@@ -16,11 +16,13 @@ before every REST and WebSocket request.
 
 ## Enforcement points
 
-- `data/NetworkPolicy.kt` validates every saved and manually entered URL.
-- `network/ApiClient.kt` and `network/BridgeSocket.kt` run an OkHttp
-  interceptor that rejects cleartext to a public host.
-- `PairingStore` keeps the token encrypted; the network policy is applied
-  again after a Gist refresh.
+- `data/NetworkPolicy.kt` validates every pairing URL and probe endpoint.
+- `network/EndpointProbe.kt` contacts only the saved routes over the policy-
+  approved scheme.
+- `ui/workspace/WebWorkspaceScreen.kt` blocks public cleartext main-frame
+  navigation and never bypasses TLS errors.
+- `PairingStore` keeps the token encrypted; there is no Gist refresh in the
+  v2.1 pairing flow.
 
 ## Why not a strict XML config
 

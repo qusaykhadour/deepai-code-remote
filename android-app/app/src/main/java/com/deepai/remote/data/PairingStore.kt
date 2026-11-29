@@ -41,7 +41,9 @@ class PairingStore(
             "The pairing details are not valid."
         }
         appContext.pairingDataStore.edit { preferences ->
-            preferences[LOCAL_URL] = normalized.localUrl
+            normalized.localUrl.takeIf { it.isNotBlank() }
+                ?.let { preferences[LOCAL_URL] = it }
+                ?: preferences.remove(LOCAL_URL)
             normalized.tailscaleUrl?.let { preferences[TAILSCALE_URL] = it }
                 ?: preferences.remove(TAILSCALE_URL)
             normalized.publicUrl?.let { preferences[PUBLIC_URL] = it }
@@ -57,13 +59,17 @@ class PairingStore(
     }
 
     private fun readPayload(preferences: Preferences): PairingPayload? {
-        val localUrl = preferences[LOCAL_URL]?.takeIf { it.isNotBlank() } ?: return null
+        val localUrl = preferences[LOCAL_URL]?.takeIf { it.isNotBlank() }.orEmpty()
+        val tailscaleUrl = preferences[TAILSCALE_URL]?.takeIf { it.isNotBlank() }
+        val publicUrl = preferences[PUBLIC_URL]?.takeIf { it.isNotBlank() }
+        if (localUrl.isBlank() && tailscaleUrl == null && publicUrl == null) return null
         val storedToken = preferences[TOKEN]?.takeIf { it.isNotBlank() } ?: return null
         val token = cipher.decrypt(storedToken)?.takeIf { it.isNotBlank() } ?: return null
         return PairingPayload(
+            protocol = 3,
             localUrl = localUrl,
-            tailscaleUrl = preferences[TAILSCALE_URL]?.takeIf { it.isNotBlank() },
-            publicUrl = preferences[PUBLIC_URL]?.takeIf { it.isNotBlank() },
+            tailscaleUrl = tailscaleUrl,
+            publicUrl = publicUrl,
             gistRawUrl = preferences[GIST_RAW_URL]?.takeIf { it.isNotBlank() },
             token = token,
         )

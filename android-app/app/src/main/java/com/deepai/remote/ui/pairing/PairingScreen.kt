@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,21 +29,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.VpnLock
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,22 +56,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.deepai.remote.data.BridgeEndpoint
+import com.deepai.remote.data.BridgeMode
 import com.deepai.remote.data.PairingPayload
+import com.deepai.remote.data.bridgeEndpoints
 import kotlinx.coroutines.launch
 
 @Composable
@@ -84,64 +81,55 @@ fun PairingScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
-    var manualMode by rememberSaveable { mutableStateOf(false) }
-    var showScanner by remember { mutableStateOf(false) }
-    var showCameraRationale by remember { mutableStateOf(false) }
-    var showPrivacy by remember { mutableStateOf(false) }
-    var cameraDenied by remember { mutableStateOf(false) }
-    var errorText by remember { mutableStateOf<String?>(null) }
+    var input by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(savedError) }
     var saving by remember { mutableStateOf(false) }
+    var scanner by remember { mutableStateOf(false) }
+    var rationale by remember { mutableStateOf(false) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    var policy by remember { mutableStateOf(false) }
 
-    var localUrl by rememberSaveable { mutableStateOf("") }
-    var tailscaleUrl by rememberSaveable { mutableStateOf("") }
-    var publicUrl by rememberSaveable { mutableStateOf("") }
-    var gistRawUrl by rememberSaveable { mutableStateOf("") }
-    var token by rememberSaveable { mutableStateOf("") }
-    var tokenVisible by rememberSaveable { mutableStateOf(false) }
+    val parsed = remember(input) { PairingPayload.parse(input) }
+    val routes = remember(parsed) { parsed?.bridgeEndpoints().orEmpty() }
 
     LaunchedEffect(savedError) {
-        if (!savedError.isNullOrBlank()) errorText = savedError
+        if (savedError != null) error = savedError
     }
 
-    val hasCamera = remember {
-        context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+    fun openScanner() {
+        scanner = true
+    }
+
+    fun requestCamera() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
+        val activity = context as? android.app.Activity
+        when {
+            granted -> openScanner()
+            activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == true ->
+                rationale = true
+            else -> rationale = true
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) {
-            showScanner = true
-        } else {
-            cameraDenied = true
-            manualMode = true
-            errorText = "Camera access was denied. You can enter the pairing details manually."
-        }
+        permissionDenied = !granted
+        if (granted) openScanner() else error = null
     }
 
-    fun openScanner() {
-        when {
-            !hasCamera -> {
-                manualMode = true
-                errorText = "This device has no camera. Enter the pairing details manually."
-            }
-
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.CAMERA,
-            ) == PackageManager.PERMISSION_GRANTED -> showScanner = true
-
-            else -> showCameraRationale = true
+    fun submit() {
+        val payload = PairingPayload.parse(input)
+        if (payload == null) {
+            error = "Could not read this pairing document. Scan the QR code again or paste the full JSON."
+            return
         }
-    }
-
-    fun submit(payload: PairingPayload) {
-        if (saving) return
-        saving = true
         scope.launch {
-            val error = onSave(payload)
-            if (error != null) errorText = error
+            saving = true
+            error = onSave(payload)
             saving = false
         }
     }
@@ -151,468 +139,344 @@ fun PairingScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.background,
-                    ),
+                    listOf(Color(0xFF0C0A10), Color(0xFF151020), Color(0xFF0B0910)),
                 ),
             ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(12.dp))
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .background(
-                        brush = Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.secondary,
-                            ),
-                        ),
-                        shape = CircleShape,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Terminal,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(40.dp),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(42.dp),
+                    shape = CircleShape,
+                    color = Color(0xFF211B35),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Terminal,
+                            contentDescription = null,
+                            tint = Color(0xFFC3BFFF),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "DeepAI Code",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFF1EDF8),
+                    )
+                    Text(
+                        text = "REMOTE WORKSPACE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF9B95AA),
+                    )
+                }
             }
-            Spacer(Modifier.height(18.dp))
+
+            Spacer(Modifier.height(36.dp))
             Text(
-                text = "DeepAI Code Remote",
+                text = "Your desktop, in your pocket.",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
+                color = Color(0xFFF5F1FB),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
-                text = "Pair with your desktop, then control the agent from anywhere.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                text = "Scan the one QR code from the DeepAI Code bridge. " +
+                    "The app keeps your token encrypted and connects through the fastest route.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFFB6B0C2),
             )
+
             Spacer(Modifier.height(28.dp))
-
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                shadowElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xFF1A1526),
             ) {
-                Column(
-                    modifier = Modifier.padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text(
-                        text = if (manualMode) "Manual pairing" else "Scan to pair",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = if (manualMode) {
-                            "Paste the values printed with the QR code. Only the local URL and token are required."
-                        } else {
-                            "Scan the QR code printed by desktop-bridge in your terminal. It contains the local URL, the cloud URL and the access token."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    ErrorBanner(
-                        message = errorText,
-                        showSettings = cameraDenied,
-                        onOpenSettings = {
-                            val intent = Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
-                            )
-                            runCatching { context.startActivity(intent) }
-                        },
-                        onDismiss = {
-                            errorText = null
-                            cameraDenied = false
-                        },
-                    )
-
-                    if (manualMode) {
-                        OutlinedTextField(
-                            value = localUrl,
-                            onValueChange = { localUrl = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Local URL") },
-                            placeholder = { Text("http://bridge.local:8080") },
-                            leadingIcon = {
-                                Icon(Icons.Outlined.Link, contentDescription = null)
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Next,
-                            ),
-                        )
-                        OutlinedTextField(
-                            value = publicUrl,
-                            onValueChange = { publicUrl = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Public URL (optional)") },
-                            placeholder = { Text("https://example.trycloudflare.com") },
-                            leadingIcon = {
-                                Icon(Icons.Outlined.Cloud, contentDescription = null)
-                            },
-                            supportingText = {
-                                Text("Used automatically when the local network is not reachable.")
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Next,
-                            ),
-                        )
-                        OutlinedTextField(
-                            value = tailscaleUrl,
-                            onValueChange = { tailscaleUrl = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Tailscale URL (optional)") },
-                            placeholder = { Text("http://<tailscale-ip>:8080") },
-                            leadingIcon = {
-                                Icon(Icons.Outlined.Computer, contentDescription = null)
-                            },
-                            supportingText = {
-                                Text("Used when Wi-Fi is unavailable but Tailscale is connected.")
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Next,
-                            ),
-                        )
-                        OutlinedTextField(
-                            value = gistRawUrl,
-                            onValueChange = { gistRawUrl = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Gist fallback URL (optional)") },
-                            placeholder = { Text("https://gist.githubusercontent.com/…/raw/…") },
-                            leadingIcon = {
-                                Icon(Icons.Outlined.Cloud, contentDescription = null)
-                            },
-                            supportingText = {
-                                Text("A private Gist with the latest bridge URLs, without the token.")
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Next,
-                            ),
-                        )
-                        OutlinedTextField(
-                            value = token,
-                            onValueChange = { token = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Pairing token") },
-                            leadingIcon = {
-                                Icon(Icons.Outlined.Lock, contentDescription = null)
-                            },
-                            trailingIcon = {
-                                IconButton(onClick = { tokenVisible = !tokenVisible }) {
-                                    Icon(
-                                        imageVector = if (tokenVisible) {
-                                            Icons.Outlined.VisibilityOff
-                                        } else {
-                                            Icons.Outlined.Visibility
-                                        },
-                                        contentDescription = if (tokenVisible) {
-                                            "Hide token"
-                                        } else {
-                                            "Show token"
-                                        },
-                                    )
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            visualTransformation = if (tokenVisible) {
-                                VisualTransformation.None
-                            } else {
-                                PasswordVisualTransformation()
-                            },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done,
-                            ),
-                        )
-
-                        Button(
-                            onClick = {
-                                val normalized = PairingPayload(
-                                    localUrl = localUrl,
-                                    tailscaleUrl = tailscaleUrl.takeIf { it.isNotBlank() },
-                                    publicUrl = publicUrl.takeIf { it.isNotBlank() },
-                                    gistRawUrl = gistRawUrl.takeIf { it.isNotBlank() },
-                                    token = token,
-                                ).normalized()
-                                if (normalized == null) {
-                                    errorText = "Check the URLs and enter the token from the " +
-                                        "desktop-bridge terminal (16+ characters)."
-                                } else {
-                                    submit(normalized)
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            enabled = localUrl.isNotBlank() && token.isNotBlank() && !saving,
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            if (saving) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            } else {
-                                Icon(Icons.Outlined.Lock, contentDescription = null)
-                                Spacer(Modifier.size(8.dp))
-                                Text("Save and connect")
-                            }
-                        }
-
-                        TextButton(
-                            onClick = {
-                                manualMode = false
-                                errorText = null
-                            },
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
-                        ) {
-                            Icon(Icons.Outlined.QrCodeScanner, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text("Scan a QR code instead")
-                        }
-                    } else {
-                        Button(
-                            onClick = { openScanner() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp),
-                            enabled = !saving,
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                            ),
-                        ) {
-                            Icon(Icons.Outlined.QrCodeScanner, contentDescription = null)
-                            Spacer(Modifier.size(10.dp))
-                            Text("Scan pairing QR code")
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                manualMode = true
-                                errorText = null
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp),
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Icon(Icons.Outlined.Keyboard, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text("Enter details manually")
-                        }
-
-                        if (!hasCamera) {
-                            Text(
-                                text = "No camera was found on this device. Manual entry is the way to go.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                Column(modifier = Modifier.padding(18.dp)) {
+                    OutlinedButton(
+                        onClick = { requestCamera() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Icon(Icons.Outlined.QrCodeScanner, contentDescription = null)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Scan pairing QR code", fontWeight = FontWeight.SemiBold)
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "The camera is used only for pairing. Frames stay on this device.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF8F899D),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
 
+            Spacer(Modifier.height(24.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(1.dp)
+                        .background(Color(0xFF2A2438)),
+                )
+                Text(
+                    text = "  OR PASTE A PAIRING LINK  ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF8F899D),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(1.dp)
+                        .background(Color(0xFF2A2438)),
+                )
+            }
+
             Spacer(Modifier.height(18.dp))
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            OutlinedTextField(
+                value = input,
+                onValueChange = {
+                    input = it
+                    error = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Pairing link or QR JSON") },
+                placeholder = {
+                    Text(
+                        text = "{\"localUrl\":\"http://…\", \"token\":\"…\"}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                },
+                leadingIcon = { Icon(Icons.Outlined.Keyboard, contentDescription = null) },
+                minLines = 4,
+                maxLines = 7,
+                shape = RoundedCornerShape(18.dp),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrect = false,
+                ),
+            )
+
+            if (routes.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "DETECTED ROUTES",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF9B95AA),
+                )
+                Spacer(Modifier.height(6.dp))
+                routes.forEach { route -> RouteRow(route) }
+            }
+
+            if (error != null) {
+                Spacer(Modifier.height(14.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
                 ) {
                     Row(
+                        modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Computer,
+                            Icons.Outlined.ErrorOutline,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp),
                         )
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Where do I find the code?",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            text = error.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
-                    Text(
-                        text = "1. Start desktop-bridge on the PC that runs DeepAI Code.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "2. The terminal prints a QR code, the local URL and the pairing token.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "3. Keep the bridge running while you use the app.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
+
+            if (permissionDenied) {
+                Spacer(Modifier.height(14.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF2A2030),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = Color(0xFFF5C26B),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Camera permission is off. You can still paste the pairing link.",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFE0DAEA),
+                        )
+                        IconButton(onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}"),
+                                    ),
+                                )
+                            }
+                        }) {
+                            Icon(
+                                Icons.Outlined.Settings,
+                                contentDescription = "Open settings",
+                                tint = Color(0xFFC3BFFF),
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(18.dp))
-            TextButton(onClick = { showPrivacy = true }) {
-                Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(6.dp))
+            Button(
+                onClick = { submit() },
+                enabled = input.isNotBlank() && !saving,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                if (saving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text("Open workspace", fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            TextButton(
+                onClick = { policy = true },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
                 Text("Privacy policy")
             }
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = "The token is stored encrypted on this device and is never shown in logs.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
         }
     }
 
-    if (showCameraRationale) {
+    if (rationale) {
         AlertDialog(
-            onDismissRequest = { showCameraRationale = false },
+            onDismissRequest = { rationale = false },
             icon = { Icon(Icons.Outlined.QrCodeScanner, contentDescription = null) },
-            title = { Text("Camera access") },
+            title = { Text("Camera permission") },
             text = {
                 Text(
-                    "The camera is used only to scan the pairing QR code. " +
-                        "Frames are processed on this phone by ML Kit and are never uploaded. " +
-                        "You can deny access and enter the values manually instead.",
+                    "DeepAI Code Remote uses the camera only to scan your pairing QR code. " +
+                        "Frames are processed on this phone by ML Kit and are never uploaded.",
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        showCameraRationale = false
-                        permissionLauncher.launch(Manifest.permission.CAMERA)
-                    },
-                ) { Text("Continue") }
+                TextButton(onClick = {
+                    rationale = false
+                    permissionLauncher.launch(Manifest.permission.CAMERA)
+                }) { Text("Continue") }
             },
             dismissButton = {
-                TextButton(
-                    onClick = {
-                        showCameraRationale = false
-                        manualMode = true
-                    },
-                ) { Text("Enter manually") }
+                TextButton(onClick = { rationale = false }) { Text("Not now") }
             },
         )
     }
 
-    if (showPrivacy) {
-        PrivacyPolicyDialog(onDismiss = { showPrivacy = false })
-    }
-
-    if (showScanner) {
+    if (scanner) {
         QrScannerDialog(
-            onDismiss = { showScanner = false },
+            onDismiss = { scanner = false },
             onDecoded = { raw ->
-                showScanner = false
+                scanner = false
+                input = raw
                 val payload = PairingPayload.parse(raw)
                 if (payload == null) {
-                    errorText = "That QR code is not a DeepAI Code pairing code. " +
-                        "Try the code printed by desktop-bridge."
+                    error = "This QR code is not a DeepAI Code pairing code."
                 } else {
-                    submit(payload)
+                    scope.launch {
+                        saving = true
+                        error = onSave(payload)
+                        saving = false
+                    }
                 }
             },
         )
     }
+
+    if (policy) PrivacyPolicyDialog(onDismiss = { policy = false })
 }
 
 @Composable
-private fun ErrorBanner(
-    message: String?,
-    showSettings: Boolean,
-    onOpenSettings: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    if (message.isNullOrBlank()) return
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
+private fun RouteRow(endpoint: BridgeEndpoint) {
+    val icon = when (endpoint.mode) {
+        BridgeMode.LOCAL -> Icons.Outlined.Wifi
+        BridgeMode.TAILSCALE -> Icons.Outlined.VpnLock
+        BridgeMode.CLOUD -> Icons.Outlined.Cloud
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.padding(start = 14.dp, top = 10.dp, end = 4.dp, bottom = 10.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
+        Surface(
+            modifier = Modifier.size(28.dp),
+            shape = CircleShape,
+            color = Color(0xFF262035),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Outlined.ErrorOutline,
+                    imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.size(20.dp),
+                    tint = Color(0xFFC3BFFF),
+                    modifier = Modifier.size(15.dp),
                 )
-                Spacer(Modifier.size(10.dp))
-                Text(
-                    text = message,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                )
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Dismiss",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                }
-            }
-            if (showSettings) {
-                TextButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    Text("Open app settings")
-                }
             }
         }
+        Spacer(Modifier.width(9.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = endpoint.mode.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFE6E0EE),
+            )
+            Text(
+                text = endpoint.host,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF938CA2),
+            )
+        }
+        Icon(
+            Icons.Outlined.CheckCircle,
+            contentDescription = null,
+            tint = Color(0xFF6FD79A),
+            modifier = Modifier.size(17.dp),
+        )
     }
 }

@@ -2,9 +2,9 @@
 <network-security-config>
     <!--
       The desktop bridge listens on plain HTTP inside the home network, for
-      example http://bridge.local:8080. Android cannot allowlist private IP
+      example http://bridge.local:3774. Android cannot allowlist private IP
       ranges here, so the OS layer permits cleartext and the app enforces a
-      stricter URL policy before every REST and WebSocket call
+      stricter URL policy for saved routes and WebView navigation
       (NetworkPolicy.kt): private LAN, localhost, link-local, and Tailscale
       addresses may use HTTP; public hosts must use HTTPS/WSS.
     -->
