@@ -58,6 +58,12 @@ fun AppRoot(viewModel: AppViewModel) {
             onSwitchChat = viewModel::switchChat,
             onSend = viewModel::sendMessage,
             onAction = viewModel::performAction,
+            onLoadControls = viewModel::loadControls,
+            onSetModel = viewModel::setModel,
+            onSetMode = viewModel::setMode,
+            onNewChat = viewModel::newChat,
+            onScreen = viewModel::screen,
+            onTapScreen = viewModel::tapScreen,
             onUnpair = viewModel::unpair,
         )
     }

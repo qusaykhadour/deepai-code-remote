@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Computer
@@ -60,8 +61,12 @@ import com.deepai.remote.ui.components.AgentBar
 import com.deepai.remote.ui.components.ChatDrawer
 import com.deepai.remote.ui.components.ComposerBar
 import com.deepai.remote.ui.components.ConnectionBadge
+import com.deepai.remote.ui.components.ControlBar
 import com.deepai.remote.ui.components.MessageFeed
+import com.deepai.remote.ui.components.OperationsPanel
+import com.deepai.remote.ui.components.ScreenViewerDialog
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,12 +78,19 @@ fun WorkspaceScreen(
     onSwitchChat: suspend (Chat) -> Result<Unit>,
     onSend: suspend (String) -> Result<Unit>,
     onAction: suspend (String) -> Result<Unit>,
+    onLoadControls: suspend () -> Result<Unit>,
+    onSetModel: suspend (String) -> Result<Unit>,
+    onSetMode: suspend (String) -> Result<Unit>,
+    onNewChat: suspend () -> Result<Unit>,
+    onScreen: suspend () -> Result<com.deepai.remote.data.model.ScreenFrame>,
+    onTapScreen: suspend (Float, Float) -> Result<Unit>,
     onUnpair: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var showUnpairDialog by remember { mutableStateOf(false) }
     var showOverflow by remember { mutableStateOf(false) }
+    var showScreen by remember { mutableStateOf(false) }
 
     fun reportFailure(result: Result<Unit>) {
         val message = result.exceptionOrNull()?.message ?: return
@@ -127,7 +139,35 @@ fun WorkspaceScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.size(3.dp))
-                            ConnectionBadge(connection = state.connection)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                ConnectionBadge(
+                                    connection = state.connection,
+                                    compact = true,
+                                )
+                                Text(
+                                    text = state.modelName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 84.dp),
+                                )
+                                state.contextPercent?.let { percent ->
+                                    Text(
+                                        text = "${percent.roundToInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (percent >= 85) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                    )
+                                }
+                            }
                         }
                     },
                     actions = {
@@ -195,6 +235,15 @@ fun WorkspaceScreen(
                             scope.launch { reportFailure(onAction(action)) }
                         },
                     )
+                    ControlBar(
+                        state = state,
+                        onLoadControls = onLoadControls,
+                        onSetModel = onSetModel,
+                        onSetMode = onSetMode,
+                        onNewChat = onNewChat,
+                        onLiveScreen = { showScreen = true },
+                        onError = { message -> scope.launch { snackbarHostState.showSnackbar(message) } },
+                    )
                     ComposerBar(
                         enabled = state.canSend,
                         hint = composerHint(state),
@@ -211,10 +260,12 @@ fun WorkspaceScreen(
                     .padding(innerPadding),
             ) {
                 ConnectionBanner(state = state, onRetry = onRetry)
+                OperationsPanel(operations = state.operations)
                 MessageFeed(
                     messages = state.messages,
                     activeChat = state.activeChat,
                     modifier = Modifier.weight(1f),
+                    historyTotal = state.history.total,
                 )
             }
         }
@@ -246,6 +297,14 @@ fun WorkspaceScreen(
                     Text("Cancel")
                 }
             },
+        )
+    }
+
+    if (showScreen) {
+        ScreenViewerDialog(
+            onScreen = onScreen,
+            onTap = onTapScreen,
+            onDismiss = { showScreen = false },
         )
     }
 }

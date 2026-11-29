@@ -2,10 +2,11 @@
 <network-security-config>
     <!--
       The desktop bridge listens on plain HTTP inside the home network, for
-      example http://192.0.2.10:8080. Android blocks cleartext by default, so
-      it is enabled for this app. The pairing token still authenticates every
-      request, and the Cloudflare tunnel uses HTTPS for traffic outside the
-      LAN. Prefer the public URL on untrusted networks.
+      example http://bridge.local:8080. Android cannot allowlist private IP
+      ranges here, so the OS layer permits cleartext and the app enforces a
+      stricter URL policy before every REST and WebSocket call
+      (NetworkPolicy.kt): private LAN, localhost, link-local, and Tailscale
+      addresses may use HTTP; public hosts must use HTTPS/WSS.
     -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>

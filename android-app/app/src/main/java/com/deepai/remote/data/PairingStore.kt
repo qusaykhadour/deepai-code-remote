@@ -42,12 +42,12 @@ class PairingStore(
         }
         appContext.pairingDataStore.edit { preferences ->
             preferences[LOCAL_URL] = normalized.localUrl
-            val publicUrl = normalized.publicUrl
-            if (publicUrl != null) {
-                preferences[PUBLIC_URL] = publicUrl
-            } else {
-                preferences.remove(PUBLIC_URL)
-            }
+            normalized.tailscaleUrl?.let { preferences[TAILSCALE_URL] = it }
+                ?: preferences.remove(TAILSCALE_URL)
+            normalized.publicUrl?.let { preferences[PUBLIC_URL] = it }
+                ?: preferences.remove(PUBLIC_URL)
+            normalized.gistRawUrl?.let { preferences[GIST_RAW_URL] = it }
+                ?: preferences.remove(GIST_RAW_URL)
             preferences[TOKEN] = cipher.encrypt(normalized.token)
         }
     }
@@ -62,14 +62,18 @@ class PairingStore(
         val token = cipher.decrypt(storedToken)?.takeIf { it.isNotBlank() } ?: return null
         return PairingPayload(
             localUrl = localUrl,
+            tailscaleUrl = preferences[TAILSCALE_URL]?.takeIf { it.isNotBlank() },
             publicUrl = preferences[PUBLIC_URL]?.takeIf { it.isNotBlank() },
+            gistRawUrl = preferences[GIST_RAW_URL]?.takeIf { it.isNotBlank() },
             token = token,
         )
     }
 
     private companion object {
         val LOCAL_URL = stringPreferencesKey("local_url")
+        val TAILSCALE_URL = stringPreferencesKey("tailscale_url")
         val PUBLIC_URL = stringPreferencesKey("public_url")
+        val GIST_RAW_URL = stringPreferencesKey("gist_raw_url")
         val TOKEN = stringPreferencesKey("token_ciphertext")
     }
 }

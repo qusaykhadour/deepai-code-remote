@@ -29,7 +29,7 @@ data class AppUiState(
  */
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val store = PairingStore(application.applicationContext)
-    private val repository = RemoteRepository()
+    private val repository = RemoteRepository(context = application.applicationContext)
 
     private val pairing = MutableStateFlow<PairingPayload?>(null)
     private val pairingLoaded = MutableStateFlow(false)
@@ -54,6 +54,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     init {
+        repository.onPairingRefreshed = { refreshed ->
+            viewModelScope.launch {
+                runCatching { store.save(refreshed) }
+            }
+        }
         viewModelScope.launch {
             store.pairing.collect { saved ->
                 val previous = pairing.value
@@ -100,10 +105,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun performAction(action: String) = repository.performAction(action)
 
+    suspend fun loadControls() = repository.loadControls()
+
+    suspend fun setModel(model: String) = repository.setModel(model)
+
+    suspend fun setMode(mode: String) = repository.setMode(mode)
+
+    suspend fun newChat() = repository.newChat()
+
+    suspend fun screen() = repository.screen()
+
+    suspend fun tapScreen(x: Float, y: Float) = repository.tapScreen(x, y)
+
     val uiEvents: kotlinx.coroutines.flow.SharedFlow<UiEvent> = repository.events
 
     override fun onCleared() {
-        repository.stop()
+        repository.close()
         super.onCleared()
     }
 }

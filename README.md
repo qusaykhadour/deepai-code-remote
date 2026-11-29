@@ -15,9 +15,11 @@ The repository contains two independent parts:
 
 1. Install Node.js 18 or newer on the computer that runs DeepAI Code.
 2. Open `desktop-bridge` and double-click `start.bat`.
-3. Open `android-app` in Android Studio and run it on an Android 8.0+ device.
+3. Install the v2.0.0 APK from the GitHub Release, or build the app with
+   Android Studio / GitHub Actions.
 4. Scan the QR code from the bridge terminal with the app.
-5. Control the active chat, approve actions, or stop the agent from the phone.
+5. Read the full chat, watch tool and terminal cards, change the model or
+   permission mode, start a new chat, or open the live desktop screen.
 
 ## Repository layout
 
@@ -35,38 +37,54 @@ android-app/      Kotlin + Jetpack Compose Android client
 
 ## How the connection works
 
-The Android app probes the bridge's LAN URL first with a two second timeout.
-When the phone is away from that network, it falls back to the public Cloudflare
-URL. REST requests use `Authorization: Bearer <token>`, and the live socket uses
-`/ws?token=<token>`.
+The Android app probes the bridge in this order:
+
+- local Wi-Fi URL with a two second timeout;
+- Tailscale URL with a three second timeout;
+- public Cloudflare URL with a ten second timeout.
+
+REST requests and the live socket both use
+`Authorization: Bearer <token>`. A private Gist can hold the latest local,
+Tailscale, and public URLs, so the phone can recover after a tunnel restart
+without scanning a new QR code. The Gist never contains the token.
 
 The status badge distinguishes:
 
 - `Connected • Local Wi-Fi`
+- `Connected • Tailscale`
 - `Connected • Cloud Tunnel`
 - `Offline`
 
-The app reconnects automatically and probes local Wi-Fi again first, so it
-returns to the fast LAN path when possible.
+The app reconnects automatically on Wi-Fi, VPN, and network changes, then
+probes local Wi-Fi again first.
 
 ## Status
 
-Phase 2 is complete:
+Version 2.0.0 adds:
 
-- the desktop bridge is implemented and documented;
-- the Android client is implemented with QR pairing, hybrid connection, chat
-  switching, live transcript, code blocks, approvals, stop, and command
-  composer.
+- full open-chat history, not just the visible window;
+- live tool, file-edit, and terminal cards;
+- active model, context usage, and permission-mode controls;
+- New chat and live screen with normalized tap-to-click;
+- Tailscale detection and private-Gist URL fallback;
+- silent Windows autostart and a desktop shortcut with the debug port;
+- targetSdk 35 and a release workflow that attaches exactly three assets:
+  `app-debug.apk`, `app-release.aab`, and `deepai-desktop-bridge.zip`.
 
-Both parts are ready to open and build locally. The Android app has not been
-published to a store.
+The Android app has not been published to a store. The AAB is signed with the
+repository's release keystore when CI secrets are configured, and with the
+debug key as a build-only fallback otherwise.
 
 ## Security
 
 The pairing token is stored encrypted with Android Keystore AES-256-GCM and
-excluded from Android backups. LAN traffic uses HTTP on the local network; use
-the Cloudflare HTTPS URL when you are not on your own Wi-Fi. Anyone with the QR
-code has the token, so re-pair if it leaks.
+excluded from Android backups. HTTP is accepted only for localhost, RFC1918,
+link-local, and Tailscale/CGNAT addresses; public hosts must use HTTPS and WSS.
+The Android network security config cannot express IP ranges, so the app
+enforces this policy in code before every REST and WebSocket call.
+
+Anyone with the QR code has the token, so re-pair if it leaks. A Gist used as a
+URL fallback must stay private and must never contain the token.
 
 ## License
 

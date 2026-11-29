@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -86,12 +87,16 @@ fun PairingScreen(
 
     var manualMode by rememberSaveable { mutableStateOf(false) }
     var showScanner by remember { mutableStateOf(false) }
+    var showCameraRationale by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
     var cameraDenied by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
     var localUrl by rememberSaveable { mutableStateOf("") }
+    var tailscaleUrl by rememberSaveable { mutableStateOf("") }
     var publicUrl by rememberSaveable { mutableStateOf("") }
+    var gistRawUrl by rememberSaveable { mutableStateOf("") }
     var token by rememberSaveable { mutableStateOf("") }
     var tokenVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -127,7 +132,7 @@ fun PairingScreen(
                 Manifest.permission.CAMERA,
             ) == PackageManager.PERMISSION_GRANTED -> showScanner = true
 
-            else -> permissionLauncher.launch(Manifest.permission.CAMERA)
+            else -> showCameraRationale = true
         }
     }
 
@@ -221,7 +226,7 @@ fun PairingScreen(
                     )
                     Text(
                         text = if (manualMode) {
-                            "Paste the three values printed with the QR code. The public URL is optional."
+                            "Paste the values printed with the QR code. Only the local URL and token are required."
                         } else {
                             "Scan the QR code printed by desktop-bridge in your terminal. It contains the local URL, the cloud URL and the access token."
                         },
@@ -251,7 +256,7 @@ fun PairingScreen(
                             onValueChange = { localUrl = it },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Local URL") },
-                            placeholder = { Text("http://192.0.2.10:8080") },
+                            placeholder = { Text("http://bridge.local:8080") },
                             leadingIcon = {
                                 Icon(Icons.Outlined.Link, contentDescription = null)
                             },
@@ -273,6 +278,44 @@ fun PairingScreen(
                             },
                             supportingText = {
                                 Text("Used automatically when the local network is not reachable.")
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Next,
+                            ),
+                        )
+                        OutlinedTextField(
+                            value = tailscaleUrl,
+                            onValueChange = { tailscaleUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Tailscale URL (optional)") },
+                            placeholder = { Text("http://<tailscale-ip>:8080") },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Computer, contentDescription = null)
+                            },
+                            supportingText = {
+                                Text("Used when Wi-Fi is unavailable but Tailscale is connected.")
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Next,
+                            ),
+                        )
+                        OutlinedTextField(
+                            value = gistRawUrl,
+                            onValueChange = { gistRawUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Gist fallback URL (optional)") },
+                            placeholder = { Text("https://gist.githubusercontent.com/…/raw/…") },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Cloud, contentDescription = null)
+                            },
+                            supportingText = {
+                                Text("A private Gist with the latest bridge URLs, without the token.")
                             },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
@@ -322,7 +365,9 @@ fun PairingScreen(
                             onClick = {
                                 val normalized = PairingPayload(
                                     localUrl = localUrl,
+                                    tailscaleUrl = tailscaleUrl.takeIf { it.isNotBlank() },
                                     publicUrl = publicUrl.takeIf { it.isNotBlank() },
+                                    gistRawUrl = gistRawUrl.takeIf { it.isNotBlank() },
                                     token = token,
                                 ).normalized()
                                 if (normalized == null) {
@@ -449,7 +494,13 @@ fun PairingScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(18.dp))
+            TextButton(onClick = { showPrivacy = true }) {
+                Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(6.dp))
+                Text("Privacy policy")
+            }
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = "The token is stored encrypted on this device and is never shown in logs.",
                 style = MaterialTheme.typography.labelSmall,
@@ -457,6 +508,41 @@ fun PairingScreen(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+
+    if (showCameraRationale) {
+        AlertDialog(
+            onDismissRequest = { showCameraRationale = false },
+            icon = { Icon(Icons.Outlined.QrCodeScanner, contentDescription = null) },
+            title = { Text("Camera access") },
+            text = {
+                Text(
+                    "The camera is used only to scan the pairing QR code. " +
+                        "Frames are processed on this phone by ML Kit and are never uploaded. " +
+                        "You can deny access and enter the values manually instead.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCameraRationale = false
+                        permissionLauncher.launch(Manifest.permission.CAMERA)
+                    },
+                ) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showCameraRationale = false
+                        manualMode = true
+                    },
+                ) { Text("Enter manually") }
+            },
+        )
+    }
+
+    if (showPrivacy) {
+        PrivacyPolicyDialog(onDismiss = { showPrivacy = false })
     }
 
     if (showScanner) {

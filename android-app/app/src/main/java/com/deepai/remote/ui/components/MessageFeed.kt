@@ -48,11 +48,30 @@ fun MessageFeed(
     activeChat: Chat?,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    historyTotal: Int = 0,
 ) {
     var initialScrollDone by remember { mutableStateOf(false) }
+    var seenHistoryTotal by remember { mutableStateOf(0) }
+    var lastMessageCount by remember { mutableStateOf(0) }
 
-    LaunchedEffect(activeChat?.key) {
+    LaunchedEffect(activeChat?.id, activeChat?.title) {
         initialScrollDone = false
+        seenHistoryTotal = 0
+        lastMessageCount = 0
+    }
+
+    // The full-history scan can replace a short live window with thousands of
+    // rows. Jump to the newest row once, instead of leaving the reader at the
+    // index that used to be the bottom of the short window.
+    LaunchedEffect(historyTotal, messages.size) {
+        val grewALot = messages.size - lastMessageCount > 100
+        lastMessageCount = messages.size
+        if (messages.isEmpty()) return@LaunchedEffect
+        if (grewALot || historyTotal > seenHistoryTotal) {
+            seenHistoryTotal = historyTotal
+            listState.scrollToItem(messages.lastIndex)
+            initialScrollDone = true
+        }
     }
 
     LaunchedEffect(

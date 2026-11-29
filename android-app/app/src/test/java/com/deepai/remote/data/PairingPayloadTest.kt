@@ -7,29 +7,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PairingPayloadTest {
-    private val token = "unit-test-token-placeholder"
+    private val testValue = "unit-test-value-placeholder"
 
     @Test
     fun parsesQrPayloadAndNormalizesTrailingSlashes() {
         val payload = PairingPayload.parse(
             """
             {
-              "localUrl": "http://192.0.2.10:8080/",
+              "localUrl": "http://deepai.local:8080/",
               "publicUrl": "https://example.trycloudflare.com/",
-              "token": "$token"
+              "token": "$testValue"
             }
             """.trimIndent(),
         )
 
         assertNotNull(payload)
-        assertEquals("http://192.0.2.10:8080", payload!!.localUrl)
+        assertEquals("http://deepai.local:8080", payload!!.localUrl)
         assertEquals("https://example.trycloudflare.com", payload.publicUrl)
-        assertEquals(token, payload.token)
+        assertEquals(testValue, payload.token)
     }
 
     @Test
     fun bareLanHostDefaultsToHttp() {
-        assertEquals("http://192.0.2.10:8080", PairingPayload.normalizeBaseUrl("192.0.2.10:8080"))
+        assertEquals("http://deepai.local:8080", PairingPayload.normalizeBaseUrl("deepai.local:8080"))
         assertEquals("http://localhost:8080", PairingPayload.normalizeBaseUrl("localhost:8080"))
         assertEquals("http://deepai.local:8080", PairingPayload.normalizeBaseUrl("deepai.local:8080"))
     }
@@ -42,31 +42,72 @@ class PairingPayloadTest {
     @Test
     fun stripsQueryAndFragment() {
         assertEquals(
-            "http://192.0.2.10:8080",
-            PairingPayload.normalizeBaseUrl("http://192.0.2.10:8080/?token=secret#frag"),
+            "http://deepai.local:8080",
+            PairingPayload.normalizeBaseUrl("http://deepai.local:8080/?token=secret#frag"),
         )
     }
 
     @Test
     fun acceptsPayloadWithoutPublicUrl() {
         val payload = PairingPayload.parse(
-            """{"localUrl":"http://198.51.100.5:8080","token":"$token"}""",
+            """{"localUrl":"http://deepai.local:8080","token":"$testValue"}""",
         )
         assertNotNull(payload)
         assertNull(payload!!.publicUrl)
     }
 
     @Test
+    fun rejectsOldPairingProtocol() {
+        assertNull(
+            PairingPayload.parse(
+                """{"protocol":1,"localUrl":"http://deepai.local:8080","token":"$testValue"}""",
+            ),
+        )
+    }
+
+    @Test
     fun rejectsMissingOrShortToken() {
-        assertNull(PairingPayload.parse("""{"localUrl":"http://198.51.100.5:8080","token":""}"""))
-        assertNull(PairingPayload.parse("""{"localUrl":"http://198.51.100.5:8080","token":"short"}"""))
+        assertNull(PairingPayload.parse("""{"localUrl":"http://deepai.local:8080","token":""}"""))
+        assertNull(PairingPayload.parse("""{"localUrl":"http://deepai.local:8080","token":"short"}"""))
         assertTrue(PairingPayload.MIN_TOKEN_LENGTH >= 16)
+    }
+
+    @Test
+    fun rejectsPublicHttpAndAcceptsPrivateHosts() {
+        assertNull(PairingPayload.normalizeBaseUrl("http://198.51.100.5:8080"))
+        assertEquals(
+            "http://127.0.0.1:8080",
+            PairingPayload.normalizeBaseUrl("http://127.0.0.1:8080"),
+        )
+        assertEquals(
+            "https://bridge.example.com",
+            PairingPayload.normalizeBaseUrl("https://bridge.example.com"),
+        )
+    }
+
+    @Test
+    fun keepsOnlyAValidHttpsGistUrl() {
+        val valid = PairingPayload(
+            localUrl = "http://deepai.local:8080",
+            gistRawUrl = "https://gist.githubusercontent.com/user/id/raw/pairing.json",
+            token = testValue,
+        ).normalized()
+        assertNotNull(valid)
+        assertEquals("https://gist.githubusercontent.com/user/id/raw/pairing.json", valid!!.gistRawUrl)
+
+        val invalid = PairingPayload(
+            localUrl = "http://deepai.local:8080",
+            gistRawUrl = "https://example.com/pairing.json",
+            token = testValue,
+        ).normalized()
+        assertNotNull(invalid)
+        assertNull(invalid!!.gistRawUrl)
     }
 
     @Test
     fun rejectsMalformedAndNonJsonPayloads() {
         assertNull(PairingPayload.parse("not a qr payload"))
-        assertNull(PairingPayload.parse("""{"localUrl":"","token":"$token"}"""))
-        assertNull(PairingPayload.parse("""{"localUrl":"ftp://example.com","token":"$token"}"""))
+        assertNull(PairingPayload.parse("""{"localUrl":"","token":"$testValue"}"""))
+        assertNull(PairingPayload.parse("""{"localUrl":"ftp://example.com","token":"$testValue"}"""))
     }
 }

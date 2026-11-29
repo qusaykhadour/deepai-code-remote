@@ -1,12 +1,20 @@
 package com.deepai.remote.network
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import com.deepai.remote.data.NetworkPolicy
 import com.deepai.remote.data.PairingPayload
 import com.deepai.remote.data.model.Chat
 import com.deepai.remote.data.model.ChatsData
+import com.deepai.remote.data.model.Controls
+import com.deepai.remote.data.model.Message
 import com.deepai.remote.data.model.MessagesData
+import com.deepai.remote.data.model.ScreenFrame
 import com.deepai.remote.data.model.StatusPayload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -33,9 +41,10 @@ import kotlinx.coroutines.withContext
  * Owns the hybrid connection lifecycle:
  *
  * 1. probe localUrl with a two second deadline;
- * 2. fall back to publicUrl through the Cloudflare tunnel;
- * 3. open the authenticated WebSocket for live snapshots;
- * 4. reconnect (and re-probe both URLs) whenever the socket drops.
+ * 2. try tailscaleUrl with a three second deadline;
+ * 3. fall back to publicUrl through the Cloudflare tunnel;
+ * 4. open the authenticated WebSocket for live snapshots;
+ * 5. reconnect and re-probe every URL whenever the socket drops.
  *
  * Commands are serialized by the bridge, so the app only needs to prevent
  * duplicate taps while a command is in flight.
@@ -43,8 +52,36 @@ import kotlinx.coroutines.withContext
 class RemoteRepository(
     private val api: ApiClient = ApiClient(),
     private val socket: BridgeSocket = BridgeSocket(),
+    context: Context? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val connectivity: ConnectivityManager? = context
+        ?.applicationContext
+        ?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+    private var networkRetry: Job? = null
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onLost(network: Network) {
+            // The next onAvailable probe decides which route works now.
+        }
+
+        override fun onAvailable(network: Network) {
+            if (pairing == null) return
+            // Wi-Fi, mobile data, and a VPN can each appear as a new network.
+            // Debounce briefly so a handover restarts the probe only once.
+            networkRetry?.cancel()
+            networkRetry = scope.launch {
+                delay(900)
+                if (pairing != null) retryNow()
+            }
+        }
+    }
+
+    /** Persists refreshed Gist URLs without letting the app observe a loop. */
+    @Volatile
+    var onPairingRefreshed: ((PairingPayload) -> Unit)? = null
 
     private val _state = MutableStateFlow(RemoteState())
     val state: StateFlow<RemoteState> = _state.asStateFlow()
@@ -65,6 +102,23 @@ class RemoteRepository(
 
     private val commandMutex = Mutex()
 
+    private var loadedChatKey: String? = null
+
+    @Volatile
+    private var lastGistFetchMs = 0L
+
+    init {
+        runCatching {
+            connectivity?.registerDefaultNetworkCallback(networkCallback)
+        }
+    }
+
+    fun close() {
+        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        stop()
+        scope.coroutineContext.cancel()
+    }
+
     fun start(pairing: PairingPayload) {
         startSession(pairing, resetUi = true)
     }
@@ -76,6 +130,8 @@ class RemoteRepository(
         socket.disconnect()
         pairing = null
         target = null
+        loadedChatKey = null
+        lastGistFetchMs = 0L
         _state.value = RemoteState()
     }
 
@@ -110,15 +166,14 @@ class RemoteRepository(
 
     private suspend fun runSession(pairing: PairingPayload, id: Int) {
         var attempt = 0
-        var skipLocal = false
         while (currentCoroutineContext().isActive && id == sessionId) {
-            val outcome = probe(pairing, skipLocal)
+            val effectivePairing = refreshPairingFromGist(pairing)
+            val outcome = probe(effectivePairing)
             if (id != sessionId) return
 
             val connectedTarget = outcome.target
             if (connectedTarget == null) {
                 attempt += 1
-                skipLocal = false
                 _state.update {
                     it.copy(
                         connection = ConnectionState.Offline(
@@ -145,7 +200,6 @@ class RemoteRepository(
             }
             applyStatus(connectedTarget.status)
 
-            skipLocal = connectedTarget.mode == ConnectionMode.LOCAL
             val closed = CompletableDeferred<String>()
             val reason = try {
                 coroutineScope {
@@ -158,22 +212,20 @@ class RemoteRepository(
                                     if (event.server != null) {
                                         _state.update { it.copy(bridge = event.server) }
                                     }
-                                    _state.update {
-                                        it.copy(
-                                            messages = event.messages,
-                                            lastUpdatedAt = System.currentTimeMillis(),
-                                        )
-                                    }
+                                    mergeSocketMessages(
+                                        messages = event.messages,
+                                        chat = event.status.chat,
+                                        agent = event.status.agent,
+                                    )
                                 }
 
                                 is BridgeEvent.Snapshot -> {
                                     applyStatus(event.status)
-                                    _state.update {
-                                        it.copy(
-                                            messages = event.messages,
-                                            lastUpdatedAt = System.currentTimeMillis(),
-                                        )
-                                    }
+                                    mergeSocketMessages(
+                                        messages = event.messages,
+                                        chat = event.status.chat,
+                                        agent = event.status.agent,
+                                    )
                                 }
 
                                 is BridgeEvent.Status -> applyStatus(event.status)
@@ -192,8 +244,8 @@ class RemoteRepository(
                         }
                     }
 
-                    socket.connect(connectedTarget.baseUrl, pairing.token)
-                    val loader = launch { loadInitialData(pairing, connectedTarget, id) }
+                    socket.connect(connectedTarget.baseUrl, effectivePairing.token)
+                    val loader = launch { loadInitialData(effectivePairing, connectedTarget, id) }
                     val closedReason = closed.await()
                     loader.cancel()
                     collector.cancel()
@@ -204,6 +256,7 @@ class RemoteRepository(
             }
 
             if (id != sessionId) return
+            target = null
             _state.update {
                 it.copy(
                     connection = ConnectionState.Offline(
@@ -218,50 +271,36 @@ class RemoteRepository(
         }
     }
 
-    private suspend fun probe(pairing: PairingPayload, skipLocal: Boolean): ProbeOutcome {
-        val publicUrl = pairing.publicUrl
-        val local = if (skipLocal && !publicUrl.isNullOrBlank()) {
-            null
-        } else {
-            api.probe(pairing.localUrl, pairing.token, LOCAL_PROBE_MS)
-        }
-        if (local is ProbeResult.Success) {
-            return ProbeOutcome(
-                target = Target(
-                    mode = ConnectionMode.LOCAL,
-                    baseUrl = pairing.localUrl,
-                    latencyMs = local.latencyMs,
-                    status = local.status,
-                ),
-            )
-        }
+    private suspend fun probe(pairing: PairingPayload): ProbeOutcome {
+        val knownUrls: List<Triple<ConnectionMode, String?, Long>> = listOf(
+            Triple(ConnectionMode.LOCAL, pairing.localUrl, LOCAL_PROBE_MS),
+            Triple(ConnectionMode.TAILSCALE, pairing.tailscaleUrl, TAILSCALE_PROBE_MS),
+            Triple(ConnectionMode.CLOUD, pairing.publicUrl, CLOUD_PROBE_MS),
+        )
 
-        if (!publicUrl.isNullOrBlank()) {
-            val cloud = api.probe(publicUrl, pairing.token, CLOUD_PROBE_MS)
-            if (cloud is ProbeResult.Success) {
-                return ProbeOutcome(
+        var unauthorized = false
+        for ((mode, url, timeout) in knownUrls) {
+            val targetUrl = url?.takeIf { it.isNotBlank() } ?: continue
+            val result = api.probe(targetUrl, pairing.token, timeout)
+            when (result) {
+                is ProbeResult.Success -> return ProbeOutcome(
                     target = Target(
-                        mode = ConnectionMode.CLOUD,
-                        baseUrl = publicUrl,
-                        latencyMs = cloud.latencyMs,
-                        status = cloud.status,
+                        mode = mode,
+                        baseUrl = targetUrl,
+                        latencyMs = result.latencyMs,
+                        status = result.status,
                     ),
                 )
+
+                is ProbeResult.Unauthorized -> unauthorized = true
+                is ProbeResult.Unreachable -> Unit
             }
-            if (local is ProbeResult.Unauthorized || cloud is ProbeResult.Unauthorized) {
-                return ProbeOutcome(error = TOKEN_REJECTED)
-            }
-            return ProbeOutcome(
-                error = "The desktop bridge is unreachable on Wi-Fi and through the cloud tunnel.",
-            )
         }
 
-        if (local is ProbeResult.Unauthorized) {
-            return ProbeOutcome(error = TOKEN_REJECTED)
-        }
+        if (unauthorized) return ProbeOutcome(error = TOKEN_REJECTED)
         return ProbeOutcome(
-            error = "The desktop bridge is unreachable on your local network. " +
-                "Check that the bridge is running and that this phone is on the same Wi-Fi.",
+            error = "The desktop bridge is unreachable on Wi-Fi, Tailscale, and the cloud tunnel. " +
+                "Check that the bridge is running and that this phone has network access.",
         )
     }
 
@@ -283,12 +322,17 @@ class RemoteRepository(
             }
             launch {
                 try {
-                    val messages = api.messages(target.baseUrl, pairing.token)
-                    if (id == sessionId) applyMessages(messages)
+                    val messages = api.messages(
+                        baseUrl = target.baseUrl,
+                        token = pairing.token,
+                        limit = MAX_HISTORY_MESSAGES,
+                        full = true,
+                    )
+                    if (id == sessionId) applyMessages(messages, full = true)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {
-                    // The WebSocket hello already carries the message window.
+                    // The live WebSocket snapshots still contain recent messages.
                 }
             }
         }
@@ -327,6 +371,91 @@ class RemoteRepository(
             api.switchChat(currentTarget.baseUrl, currentPairing.token, next.key!!)
         }
         result.status?.let(::applyStatus)
+        loadFullHistory(currentTarget, currentPairing)
+    }
+
+    suspend fun loadControls(): Result<Unit> = runCommand(PendingCommand.CONTROLS) {
+            currentTarget, currentPairing ->
+        val result = api.controls(currentTarget.baseUrl, currentPairing.token)
+        result.status?.let(::applyStatus)
+        _state.update {
+            it.copy(
+                controls = result.controls,
+                lastUpdatedAt = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    suspend fun setModel(model: String): Result<Unit> = runCommand(PendingCommand.MODEL) {
+            currentTarget, currentPairing ->
+        val result = api.setModel(currentTarget.baseUrl, currentPairing.token, model)
+        result.status?.let(::applyStatus)
+        _state.update {
+            it.copy(
+                controls = result.status?.controls ?: it.controls,
+                lastUpdatedAt = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    suspend fun setMode(mode: String): Result<Unit> = runCommand(PendingCommand.MODE) {
+            currentTarget, currentPairing ->
+        val result = api.setMode(currentTarget.baseUrl, currentPairing.token, mode)
+        result.status?.let(::applyStatus)
+        _state.update {
+            it.copy(
+                controls = result.status?.controls ?: it.controls,
+                lastUpdatedAt = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    suspend fun newChat(): Result<Unit> = runCommand(PendingCommand.NEW_CHAT) {
+            currentTarget, currentPairing ->
+        val result = api.newChat(currentTarget.baseUrl, currentPairing.token)
+        loadedChatKey = null
+        _state.update {
+            it.copy(
+                messages = emptyList(),
+                controls = result.status?.controls ?: it.controls,
+                lastUpdatedAt = System.currentTimeMillis(),
+            )
+        }
+        result.status?.let(::applyStatus)
+        loadFullHistory(currentTarget, currentPairing)
+    }
+
+    suspend fun screen(): Result<ScreenFrame> {
+        val currentPairing = pairing
+            ?: return Result.failure(IllegalStateException("Pair with the desktop bridge first."))
+        val currentTarget = target
+            ?: return Result.failure(IllegalStateException("Not connected to the desktop bridge."))
+        return try {
+            Result.success(withContext(Dispatchers.IO) {
+                api.screen(currentTarget.baseUrl, currentPairing.token)
+            })
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun tapScreen(x: Float, y: Float): Result<Unit> {
+        val currentPairing = pairing
+            ?: return Result.failure(IllegalStateException("Pair with the desktop bridge first."))
+        val currentTarget = target
+            ?: return Result.failure(IllegalStateException("Not connected to the desktop bridge."))
+        return try {
+            withContext(Dispatchers.IO) {
+                api.screenTap(currentTarget.baseUrl, currentPairing.token, x, y)
+            }
+            Result.success(Unit)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
     }
 
     suspend fun sendMessage(text: String): Result<Unit> {
@@ -388,6 +517,13 @@ class RemoteRepository(
     }
 
     private fun applyStatus(status: StatusPayload) {
+        val incomingChat = status.chat ?: status.chats.firstOrNull { it.active }
+        val incomingKey = chatKey(incomingChat)
+        val chatChanged = incomingKey != null &&
+            loadedChatKey != null &&
+            incomingKey != loadedChatKey
+        if (chatChanged) loadedChatKey = null
+
         _state.update { current ->
             val appConnected = status.app?.connected == true
             current.copy(
@@ -404,13 +540,15 @@ class RemoteRepository(
                 } else {
                     current.projects
                 },
-                activeChat = status.chat
-                    ?: status.chats.firstOrNull { it.active }
-                    ?: current.activeChat,
+                activeChat = incomingChat ?: current.activeChat,
+                messages = if (chatChanged) emptyList() else current.messages,
                 agent = status.agent,
                 actions = status.actions,
                 approvalDetail = status.approvalDetail,
                 composer = status.composer,
+                controls = status.controls ?: current.controls,
+                operations = status.operations,
+                history = status.history,
                 stale = status.stale || !appConnected,
                 lastUpdatedAt = System.currentTimeMillis(),
             )
@@ -430,15 +568,144 @@ class RemoteRepository(
         }
     }
 
-    private fun applyMessages(messages: MessagesData) {
+    private fun applyMessages(messages: MessagesData, full: Boolean) {
+        val key = chatKey(messages.chat)
+        if (full && key != null) loadedChatKey = key
         _state.update { current ->
             current.copy(
-                messages = messages.messages,
+                messages = if (full) {
+                    messages.messages.takeLast(MAX_HISTORY_MESSAGES)
+                } else {
+                    mergeMessages(current.messages, messages.messages)
+                },
                 agent = messages.agent,
                 activeChat = messages.chat ?: current.activeChat,
+                controls = messages.controls ?: current.controls,
+                operations = messages.operations.ifEmpty { current.operations },
+                history = messages.history,
                 lastUpdatedAt = System.currentTimeMillis(),
             )
         }
+    }
+
+    private fun mergeSocketMessages(
+        messages: List<Message>,
+        chat: Chat?,
+        agent: com.deepai.remote.data.model.Agent,
+    ) {
+        if (messages.isEmpty()) {
+            _state.update { it.copy(agent = agent) }
+            return
+        }
+        val key = chatKey(chat)
+        if (key != null && loadedChatKey != null && key != loadedChatKey) {
+            loadedChatKey = null
+        }
+        _state.update { current ->
+            current.copy(
+                messages = mergeMessages(current.messages, messages),
+                agent = agent,
+                activeChat = chat ?: current.activeChat,
+                lastUpdatedAt = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    private fun mergeMessages(existing: List<Message>, incoming: List<Message>): List<Message> {
+        if (existing.isEmpty()) return incoming.takeLast(MAX_HISTORY_MESSAGES)
+        val byId = HashMap<String, Int>(existing.size * 2)
+        val byContent = HashMap<String, Int>(existing.size * 2)
+        val merged = ArrayList<Message>(existing.size + incoming.size)
+        existing.forEach { message ->
+            byId[message.id] = merged.size
+            byContent[messageContentKey(message)] = merged.size
+            merged += message
+        }
+        incoming.forEach { message ->
+            val index = byId[message.id]
+            if (index != null) {
+                val previous = merged[index]
+                if (previous != message) {
+                    byContent.remove(messageContentKey(previous))
+                    merged[index] = message
+                    byContent[messageContentKey(message)] = index
+                }
+                return@forEach
+            }
+            // The REST history fallback and the live DOM snapshot can assign
+            // different ids to the same message. Match by role/text/time before
+            // appending so the first full-history load never duplicates the
+            // recent live window.
+            if (byContent.containsKey(messageContentKey(message))) return@forEach
+            byId[message.id] = merged.size
+            byContent[messageContentKey(message)] = merged.size
+            merged += message
+        }
+        return merged.takeLast(MAX_HISTORY_MESSAGES)
+    }
+
+    private fun messageContentKey(message: Message): String =
+        message.role + '\u0001' + message.text + '\u0001' + message.at.orEmpty()
+
+    private fun chatKey(chat: Chat?): String? {
+        if (chat == null) return null
+        return chat.id?.takeIf { it.isNotBlank() }
+            ?: chat.title.takeIf { it.isNotBlank() }?.let { "title:$it" }
+    }
+
+    private suspend fun loadFullHistory(target: Target, pairing: PairingPayload) {
+        try {
+            val messages = api.messages(
+                baseUrl = target.baseUrl,
+                token = pairing.token,
+                limit = MAX_HISTORY_MESSAGES,
+                full = true,
+            )
+            applyMessages(messages, full = true)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Keep the already loaded window; a later reconnect retries.
+        }
+    }
+
+    private suspend fun refreshPairingFromGist(base: PairingPayload): PairingPayload {
+        val gistUrl = base.gistRawUrl ?: return base
+        val now = System.currentTimeMillis()
+        if (now - lastGistFetchMs < GIST_REFRESH_MS) {
+            return pairing ?: base
+        }
+        lastGistFetchMs = now
+        val remote = try {
+            api.gistPairing(gistUrl)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        } ?: return base
+        if (remote.protocol != 2) return base
+
+        val local = remote.localUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.let(NetworkPolicy::normalizeBaseUrl)
+            ?: base.localUrl
+        val tailscale = remote.tailscaleUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.let(NetworkPolicy::normalizeBaseUrl)
+            ?: base.tailscaleUrl
+        val public = remote.publicUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.let(NetworkPolicy::normalizeBaseUrl)
+            ?: base.publicUrl
+        val updated = base.copy(
+            localUrl = local,
+            tailscaleUrl = tailscale,
+            publicUrl = public,
+        ).normalized() ?: return base
+        if (updated == base) return base
+        pairing = updated
+        onPairingRefreshed?.invoke(updated)
+        return updated
     }
 
     private fun retryDelay(attempt: Int): Long =
@@ -458,8 +725,11 @@ class RemoteRepository(
 
     private companion object {
         const val LOCAL_PROBE_MS = 2_000L
-        const val CLOUD_PROBE_MS = 8_000L
+        const val TAILSCALE_PROBE_MS = 3_000L
+        const val CLOUD_PROBE_MS = 10_000L
         const val MAX_MESSAGE_LENGTH = 32_000
+        const val MAX_HISTORY_MESSAGES = 4_000
+        const val GIST_REFRESH_MS = 30_000L
         const val TOKEN_REJECTED =
             "The pairing token was rejected. Scan the current QR code to pair again."
     }

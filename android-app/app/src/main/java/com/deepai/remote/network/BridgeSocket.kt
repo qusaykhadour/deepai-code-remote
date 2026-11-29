@@ -1,5 +1,6 @@
 package com.deepai.remote.network
 
+import com.deepai.remote.data.NetworkPolicy
 import com.deepai.remote.data.model.BridgeInfo
 import com.deepai.remote.data.model.Message
 import com.deepai.remote.data.model.SocketData
@@ -51,6 +52,12 @@ class BridgeSocket {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .pingInterval(25, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            if (!NetworkPolicy.allows(chain.request().url)) {
+                throw java.io.IOException("Refusing cleartext traffic to a public host.")
+            }
+            chain.proceed(chain.request())
+        }
         .build()
 
     private val _events = MutableSharedFlow<BridgeEvent>(
@@ -89,8 +96,9 @@ class BridgeSocket {
 
     private fun buildWebSocketUrl(baseUrl: String): String? {
         val httpUrl = baseUrl.toHttpUrlOrNull() ?: return null
-        // OkHttp upgrades an http(s) URL during newWebSocket(); it selects the
-        // ws/wss scheme itself. This keeps URL building identical to REST.
+        // OkHttp performs the WebSocket upgrade from an http/https URL and
+        // rejects a literal ws/wss scheme here. Keep the URL http(s) so the
+        // same cleartext policy also applies to the handshake.
         return httpUrl.newBuilder()
             .addPathSegment("ws")
             .build()

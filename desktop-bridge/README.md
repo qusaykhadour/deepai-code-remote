@@ -5,8 +5,8 @@ or from anywhere through a Cloudflare Quick Tunnel.
 
 The bridge attaches to the running desktop app through the Chrome DevTools
 Protocol, then exposes a small token-protected REST and WebSocket API. The
-Android app (next milestone in this repository) is the client. Any HTTP client
-can be used during development.
+Android app in this repository is the client. Any HTTP client can be used
+during development.
 
 ## Why this exists
 
@@ -33,7 +33,7 @@ This project keeps that split:
                                                         |
                                    +--------------------+--------------------+
                                    |                                         |
-                        http://192.0.2.10:8080                 https://xxx.trycloudflare.com
+                        http://bridge.local:8080                 https://xxx.trycloudflare.com
                                    |                                         |
                                    +-------------------+---------------------+
                                                        |
@@ -54,13 +54,25 @@ two taps cannot fight over the composer or a dialog.
 - Session token generated on first run and persisted in `.env`.
 - REST API for status, chat list, chat switching, sending messages, and
   approve / reject / stop actions.
-- WebSocket stream for messages and agent state (working vs waiting for
-  approval), with heartbeats and change-only broadcasts.
-- One pairing QR code containing the local URL, the public URL, and the token,
-  refreshed automatically if the public URL arrives late.
+- Full open-chat history: the bridge scrolls the transcript to the top and
+  returns up to 4000 messages, not only the visible window.
+- Live tool activity: collapsible cards for tool calls, file edits, and terminal
+  output, read from the same UI surface the desktop shows.
+- Model and permission controls: list models, change the active model, switch
+  between Full access / Ask / Auto, and start a new chat.
+- Live screen: JPEG frames plus normalized tap-to-click, with a 1.2 second
+  polling cadence.
+- WebSocket stream for messages, tool cards, controls, and agent state, with
+  heartbeats and change-only broadcasts.
+- One pairing QR code containing local, Tailscale, public, and optional Gist
+  URLs plus the token, refreshed automatically when a URL arrives late.
 - Cloudflare Quick Tunnel for access outside the home network, with no router
   port forwarding.
-- One-click Windows launcher that starts the app with the debug port enabled.
+- Tailscale address detection, so the phone can reach the PC over a VPN even
+  when client isolation blocks plain LAN traffic.
+- Optional private-Gist fallback with the latest URLs and no token.
+- One-click Windows launcher, silent boot autostart, and a desktop shortcut
+  that enables the debug port.
 - Graceful shutdown. The bridge never closes the desktop app.
 
 ## What it deliberately does not do
@@ -79,9 +91,13 @@ deepai-code-remote/
   desktop-bridge/      Node.js bridge, REST + WebSocket, tunnel, QR pairing
     server.js
     start.bat
+    install-autostart.bat
+    install-autostart.ps1
+    run-bridge-hidden.vbs
+    uninstall-autostart.bat
     package.json
     .env.example
-  android-app/         Android client (next milestone)
+  android-app/         Android client (Compose, REST + WebSocket)
   .gitignore
   README.md
 ~~~
@@ -115,8 +131,20 @@ deepai-code-remote/
 
 The first launch prints the QR within a few seconds. If `cloudflared` is
 still downloading, the QR has a `null` public URL and the bridge prints an
-updated QR as soon as the tunnel is ready. Later launches include both URLs
-in the first QR.
+updated QR as soon as the tunnel is ready. Later launches include every URL in
+the first QR.
+
+## Start silently on Windows boot
+
+Run install-autostart.bat once, from the desktop-bridge folder. It creates:
+
+- a Startup shortcut that runs run-bridge-hidden.vbs at sign-in, so the
+  bridge starts without a console window and writes to logs/bridge.log;
+- a desktop shortcut named **DeepAI Code Remote** that launches DeepAI Code
+  with --remote-debugging-port=9222 --remote-allow-origins=*.
+
+No administrator rights are required. To remove both shortcuts, run
+uninstall-autostart.bat. The bridge itself is not stopped by the uninstaller.
 
 ## Manual start
 
@@ -155,8 +183,12 @@ The QR code contains a single JSON object:
 
 ~~~json
 {
-  "localUrl": "http://192.0.2.10:8080",
+  "protocol": 2,
+  "version": "2.0.0",
+  "localUrl": "http://bridge.local:8080",
+  "tailscaleUrl": "http://<tailscale-ip>:8080",
   "publicUrl": "https://random-words-here.trycloudflare.com",
+  "gistRawUrl": "https://gist.githubusercontent.com/user/id/raw/deepai-bridge.json",
   "token": "43-character-base64url-token"
 }
 ~~~
@@ -186,6 +218,13 @@ override environment variables.
 | `TUNNEL_WAIT_MS` | `120000` | How long the tunnel starter waits for a URL before backing off; a late URL is still accepted |
 | `POLL_INTERVAL_MS` | `1000` | UI polling interval |
 | `LAN_HOST` | auto | Force the IP used in `localUrl` |
+| `TAILSCALE_IP` | auto | Force the `100.64.0.0/10` address used in `tailscaleUrl` |
+| `SCREEN_QUALITY` | `55` | JPEG quality for `/api/screen` (25-85) |
+| `GIST_TOKEN` | unset | Classic GitHub token with only the `gist` scope |
+| `GIST_ID` | auto | Existing private Gist id; written back to `.env` |
+| `GIST_CREATE` | `false` | Create a new private Gist on startup when `GIST_ID` is unset |
+| `GIST_FILENAME` | `deepai-bridge.json` | File name inside the Gist |
+| `GIST_RAW_URL` | auto | Pinned raw URL; normally derived from the Gist id |
 | `TOKEN_ROTATE` | `0` | One-shot: generate a new token on the next startup, then reset to `0` |
 | `DEBUG` | `0` | Verbose CDP and tunnel logging |
 
@@ -201,8 +240,8 @@ Authorization: Bearer <token>
 X-Api-Token: <token>
 ~~~
 
-`?token=<token>` also works, but headers are preferred because query strings
-can end up in proxy logs.
+REST requests accept only those headers. The WebSocket upgrade also accepts
+`?token=<token>` because browser clients cannot set an Authorization header.
 
 Responses use a consistent envelope:
 
@@ -224,10 +263,12 @@ even if the desktop app is closed (`app.connected` is `false`).
   "ok": true,
   "data": {
     "bridge": {
-      "version": "1.0.0",
-      "protocol": 1,
-      "localUrl": "http://192.0.2.10:8080",
+      "version": "2.0.0",
+      "protocol": 2,
+      "localUrl": "http://bridge.local:8080",
+      "tailscaleUrl": "http://<tailscale-ip>:8080",
       "publicUrl": "https://example.trycloudflare.com",
+      "gistRawUrl": "https://gist.githubusercontent.com/user/id/raw/deepai-bridge.json",
       "clients": 1
     },
     "app": {
@@ -298,6 +339,79 @@ Opens a chat from the sidebar. Provide one selector:
 
 Returns `{ "switched": true, "chat": { }, "status": { } }`.
 
+### GET /api/controls
+
+Reads the model list and the permission modes from the live UI. It opens the
+menus briefly and closes them again, so call it when the user asks for the
+picker, not on every poll.
+
+~~~json
+{
+  "ok": true,
+  "data": {
+    "controls": {
+      "model": { "current": "GPT-5", "options": ["GPT-5", "Claude Sonnet"] },
+      "mode": { "current": "Ask", "options": ["Full access", "Ask", "Auto"] },
+      "context": { "used": 42000, "total": 200000, "percent": 21, "label": "21%", "raw": "" }
+    },
+    "status": { }
+  }
+}
+~~~
+
+### POST /api/set-model
+
+~~~json
+{ "model": "Claude Sonnet" }
+~~~
+
+The name must match an option returned by /api/controls. Returns the new control
+state and a fresh status.
+
+### POST /api/set-mode
+
+~~~json
+{ "mode": "Ask" }
+~~~
+
+Accepts Full access, Ask, or Auto, case-insensitively. The aliases full and
+fullaccess map to Full access.
+
+### POST /api/new-chat
+
+Clicks the app's New chat control, clears the cached history, and starts a
+background full-history scan for the new thread.
+
+~~~json
+{ "created": true, "status": { } }
+~~~
+
+### GET /api/screen
+
+Returns a JPEG frame as base64:
+
+~~~json
+{
+  "image": "/9j/4AAQ...",
+  "mimeType": "image/jpeg",
+  "width": 1280,
+  "height": 800,
+  "quality": 55,
+  "at": "2025-01-01T12:00:00.000Z"
+}
+~~~
+
+### POST /api/screen-tap
+
+Coordinates are normalized to 0..1, so the phone does not need to know the
+desktop's pixel size:
+
+~~~json
+{ "x": 0.42, "y": 0.73 }
+~~~
+
+Returns `{ "tapped": true, "x": 538, "y": 584, "width": 1280, "height": 800 }`.
+
 ### POST /api/send
 
 Types into `[data-testid="composer-editor"]` and clicks
@@ -337,7 +451,18 @@ triggered by mistake.
 ### GET /api/messages?limit=30
 
 The most recent messages plus the current agent state. `limit` is clamped to
-1 through 40.
+1 through 40 for the light window.
+
+Add `full=1` to return the whole open-chat history, up to 4000 messages,
+together with `operations`, `controls`, and a `history` block:
+
+~~~http
+GET /api/messages?full=1&limit=4000
+~~~
+
+The first full request scrolls the transcript to the top and can take several
+seconds. Later calls reuse the cached scan; pass `refresh=1` to force a new
+scan.
 
 ### POST /api/refresh
 
@@ -346,16 +471,16 @@ Useful after the phone reconnects.
 
 ## WebSocket API
 
-Connect to:
+Connect to `ws://bridge.local:8080/ws` or
+`wss://example.trycloudflare.com/ws` and send:
 
 ~~~text
-ws://192.0.2.10:8080/ws?token=<token>
-wss://example.trycloudflare.com/ws?token=<token>
+Authorization: Bearer <token>
 ~~~
 
-The token may also be sent as an `Authorization: Bearer` header (supported by
-some WebSocket clients). Unauthenticated upgrades are rejected before the
-handshake completes.
+A `?token=` query parameter is still accepted for older clients, but the
+header keeps the secret out of proxy logs. Unauthenticated upgrades are
+rejected before the handshake completes.
 
 ### Server events
 
@@ -365,8 +490,14 @@ latest messages:
 ~~~json
 {
   "type": "hello",
-  "protocol": 1,
-  "server": { "version": "1.0.0", "localUrl": "...", "publicUrl": "..." },
+  "protocol": 2,
+  "server": {
+    "version": "2.0.0",
+    "localUrl": "...",
+    "tailscaleUrl": "...",
+    "publicUrl": "...",
+    "gistRawUrl": "..."
+  },
   "data": { "status": { }, "messages": [ ] }
 }
 ~~~
@@ -514,14 +645,13 @@ maintainers exercise the API and WebSocket paths.
 
 ## Roadmap
 
-- `android-app`: pairing by QR, chat list, live transcript, approve / reject,
-  stop, and a foreground service for notifications.
 - Optional HTTPS with a user-provided certificate for fully local TLS.
 - Configurable action label maps for other DeepAI Code builds.
+- Optional push notifications when an approval is waiting.
 
 ## License
 
-MIT. See `LICENSE` in the repository root.
+MIT. See LICENSE in the repository root.
 
 DeepAI Code is a separate product. This project is an independent remote
 control and is not affiliated with its vendor.

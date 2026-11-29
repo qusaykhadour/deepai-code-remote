@@ -31,7 +31,7 @@ const qrcode = require('qrcode-terminal');
 const { WebSocketServer, WebSocket } = require('ws');
 const { chromium } = require('playwright-core');
 
-const VERSION = '1.0.0';
+const VERSION = '2.0.0';
 const ROOT = __dirname;
 const ENV_FILE = path.join(ROOT, '.env');
 
@@ -44,13 +44,18 @@ const DEFAULTS = {
   tunnelWaitMs: 120000,
   sendSettleMs: 450,
   actionSettleMs: 500,
+  screenQuality: 55,
+  historyScanMs: 45000,
 };
 
 const MAX_MESSAGE_LENGTH = 32000;
-const MAX_MESSAGES = 40;
+const MAX_MESSAGES = 120;
+const MAX_HISTORY_MESSAGES = 4000;
+const MAX_OPERATIONS = 80;
 const MAX_MESSAGE_CHARS = 4000;
 const MAX_BODY_BYTES = '256kb';
 const TOKEN_MIN_LENGTH = 16;
+const PAIRING_PROTOCOL = 2;
 
 const COLOR = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
 const C = {
@@ -352,9 +357,60 @@ function isPrivateAddress(address) {
     /^169\.254\./.test(address);
 }
 
+function isTailscaleAddress(address) {
+  // Tailscale uses CGNAT 100.64.0.0/10. Tailscale also exposes an fd7a:...
+  // IPv6 range, but the bridge only publishes IPv4 URLs.
+  const parts = String(address || '').split('.').map(Number);
+  return parts.length === 4 &&
+    parts.every(function (part) { return Number.isInteger(part) && part >= 0 && part <= 255; }) &&
+    parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127;
+}
+
+function isTailscaleInterface(name) {
+  return /(^|[^a-z])(tailscale|tailscale0|ts0|tsnet|utun[0-9]*)([^a-z]|$)/i.test(name);
+}
+
+function detectTailscaleAddress() {
+  const override = String(process.env.TAILSCALE_IP || '').trim();
+  if (override) {
+    if (!isTailscaleAddress(override)) {
+      warn('Ignoring TAILSCALE_IP because it is not in the 100.64.0.0/10 range: ' + override);
+      return null;
+    }
+    return override;
+  }
+
+  const interfaces = listLanAddresses();
+  const byName = interfaces.find(function (entry) {
+    return isTailscaleInterface(entry.name) && isTailscaleAddress(entry.address);
+  });
+  if (byName) return byName.address;
+  const byRange = interfaces.find(function (entry) { return isTailscaleAddress(entry.address); });
+  if (byRange) return byRange.address;
+
+  if (process.platform === 'win32' || process.platform === 'linux' || process.platform === 'darwin') {
+    try {
+      const result = spawnSync('tailscale', ['ip', '-4'], {
+        timeout: 2500,
+        windowsHide: true,
+        encoding: 'utf8',
+      });
+      if (result && result.status === 0) {
+        const candidate = String(result.stdout || '').trim().split(/\s+/)[0];
+        if (isTailscaleAddress(candidate)) return candidate;
+      }
+    } catch (error) {
+      debug('tailscale CLI unavailable: ' + error.message);
+    }
+  }
+  return null;
+}
+
 function pickLanAddress(override) {
   if (override) return override;
-  const addresses = listLanAddresses();
+  const addresses = listLanAddresses().filter(function (entry) {
+    return !isTailscaleAddress(entry.address) && !isTailscaleInterface(entry.name);
+  });
   const scored = addresses.map(function (entry) {
     let score = 0;
     if (isPrivateAddress(entry.address)) score += 10;
@@ -363,6 +419,10 @@ function pickLanAddress(override) {
     return { name: entry.name, address: entry.address, score: score };
   }).sort(function (a, b) { return b.score - a.score; });
   return scored.length ? scored[0].address : '127.0.0.1';
+}
+
+function baseUrlFor(address, port) {
+  return 'http://' + address + ':' + port;
 }
 
 function findOnPath(executable) {
@@ -416,8 +476,8 @@ function bearerToken(req) {
   }
   const custom = req.headers['x-api-token'];
   if (typeof custom === 'string' && custom.trim()) return custom.trim();
-  const query = req.query && req.query.token;
-  if (typeof query === 'string') return query;
+  // Query tokens are only accepted on the WebSocket upgrade (where browsers
+  // cannot set an Authorization header); REST tokens stay out of URLs/logs.
   return '';
 }
 
@@ -637,6 +697,180 @@ function readUi(cfg) {
   }
   messages = messages.slice(-cfg.maxMessages);
 
+  const firstVisible = function (selectors, root) {
+    for (const selector of selectors || []) {
+      const found = queryAll(selector, root).find(isVisible);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const cleanLabel = function (value, max) {
+    return String(value || '').replace(/\s+/g, ' ').trim().slice(0, max || 120);
+  };
+
+  const operationHash = function (kind, title, detail) {
+    const input = kind + '|' + title + '|' + detail;
+    let hash = 2166136261;
+    for (let index = 0; index < input.length; index += 1) {
+      hash ^= input.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return 'op-' + (hash >>> 0).toString(36);
+  };
+
+  const operationStatus = function (element, text) {
+    const explicit = (attr(element, 'data-status') || attr(element, 'data-state') || '').toLowerCase();
+    if (/fail|error|cancel/.test(explicit)) return 'error';
+    if (/running|working|pending|start|active/.test(explicit)) return 'running';
+    if (/done|complete|success|finish/.test(explicit)) return 'done';
+    if (/\b(failed|error|cancelled)\b/i.test(text)) return 'error';
+    if (/\b(running|working|in progress|starting)\b/i.test(text)) return 'running';
+    return 'done';
+  };
+
+  const operationKind = function (element, text) {
+    const marker = [
+      attr(element, 'data-tool-call'),
+      attr(element, 'data-operation'),
+      attr(element, 'data-timeline-row-kind'),
+      attr(element, 'data-testid'),
+      attr(element, 'class'),
+      text.slice(0, 240),
+    ].join(' ').toLowerCase();
+    if (/terminal|shell|command|bash|powershell|stdout|stderr/.test(marker)) return 'terminal';
+    if (/file|edit|patch|write|read|diff/.test(marker)) return 'file';
+    return 'tool';
+  };
+
+  const operations = [];
+  const seenOperations = new Set();
+  const operationRoots = [];
+  for (const selector of cfg.operations.selectors) {
+    for (const element of queryAll(selector).filter(isVisible)) {
+      if (operationRoots.some(function (other) { return other !== element && other.contains(element); })) continue;
+      operationRoots.push(element);
+    }
+  }
+  for (const element of operationRoots) {
+    const text = clamp(stripNoise(element), 6000);
+    if (!text) continue;
+    const kind = operationKind(element, text);
+    const title = cleanLabel(
+      attr(element, 'data-title') ||
+        attr(element, 'aria-label') ||
+        text.split('\n').map(function (line) { return line.trim(); }).find(Boolean) ||
+        'Tool activity',
+      140,
+    );
+    const id = attr(element, 'data-operation-id') ||
+      attr(element, 'data-tool-call-id') ||
+      operationHash(kind, title, text);
+    if (seenOperations.has(id)) continue;
+    seenOperations.add(id);
+    operations.push({
+      id: id,
+      kind: kind,
+      title: title,
+      detail: text,
+      status: operationStatus(element, text),
+      at: attr(element, 'data-at') || (element.querySelector('time[datetime]') ? attr(element.querySelector('time[datetime]'), 'datetime') : ''),
+    });
+    if (operations.length >= 60) break;
+  }
+
+  const modelTrigger = firstVisible(cfg.controls.modelTrigger);
+  let modelName = '';
+  if (modelTrigger) {
+    modelName = attr(modelTrigger, 'data-model') || attr(modelTrigger, 'data-value');
+    const label = cleanLabel(attr(modelTrigger, 'aria-label') || textOf(modelTrigger), 160);
+    const modelMatch = label.match(/(?:model|modelo|modèle)\s*[:\-]?\s*(.+)$/i);
+    if (!modelName) modelName = modelMatch ? modelMatch[1] : label;
+    modelName = cleanLabel(modelName.replace(/^(select|choose|change)\s+model\s*[:\-]?\s*/i, ''), 100);
+  }
+
+  const availableModels = [];
+  for (const option of queryAll(cfg.controls.modelOption.join(',')).filter(isVisible)) {
+    const label = cleanLabel(attr(option, 'data-model') || attr(option, 'aria-label') || textOf(option), 100);
+    if (!label || label.length > 90 || availableModels.indexOf(label) !== -1) continue;
+    availableModels.push(label);
+    if (availableModels.length >= 30) break;
+  }
+
+  let modeTrigger = firstVisible(cfg.controls.modeTrigger);
+  if (!modeTrigger) {
+    const modeButton = queryAll(cfg.buttons).find(function (button) {
+      if (!isVisible(button)) return false;
+      const label = cleanLabel(labelOf(button), 80).toLowerCase();
+      return cfg.controls.modes.some(function (mode) {
+        return label === mode.toLowerCase();
+      });
+    });
+    if (modeButton) modeTrigger = modeButton;
+  }
+  let modeName = '';
+  if (modeTrigger) {
+    modeName = attr(modeTrigger, 'data-mode') || attr(modeTrigger, 'data-permission-mode');
+    const label = cleanLabel(attr(modeTrigger, 'aria-label') || textOf(modeTrigger), 120);
+    const matched = cfg.controls.modes.find(function (mode) {
+      return label.toLowerCase().indexOf(mode.toLowerCase()) !== -1;
+    });
+    modeName = matched || modeName || label;
+    modeName = cleanLabel(modeName.replace(/^(permission|access)\s*mode\s*[:\-]?\s*/i, ''), 40);
+  }
+
+  const contextElement = firstVisible(cfg.controls.context);
+  const context = { percent: null, used: null, total: null, label: '', raw: '' };
+  if (contextElement) {
+    const raw = cleanLabel(textOf(contextElement), 200);
+    context.raw = raw;
+    const ariaNow = Number(attr(contextElement, 'aria-valuenow'));
+    const ariaMax = Number(attr(contextElement, 'aria-valuemax'));
+    if (Number.isFinite(ariaNow) && ariaMax > 0) {
+      context.used = ariaNow;
+      context.total = ariaMax;
+      context.percent = Math.max(0, Math.min(100, Math.round((ariaNow / ariaMax) * 1000) / 10));
+    }
+    if (context.percent === null) {
+      const percentMatch = (raw + ' ' + cleanLabel(attr(contextElement, 'aria-label'), 200)).match(/(\d{1,3}(?:\.\d+)?)\s*%/);
+      if (percentMatch) {
+        const value = Number(percentMatch[1]);
+        if (Number.isFinite(value)) context.percent = Math.max(0, Math.min(100, value));
+      }
+    }
+    if (context.percent === null) {
+      const tokenMatch = raw.match(/([\d.,]+)\s*([kKmM])?\s*(?:\/|of|from)\s*([\d.,]+)\s*([kKmM])?/i);
+      if (tokenMatch) {
+        const scale = function (suffix) {
+          if (!suffix) return 1;
+          return /k/i.test(suffix) ? 1000 : 1000000;
+        };
+        const used = Number(tokenMatch[1].replace(/,/g, '')) * scale(tokenMatch[2]);
+        const total = Number(tokenMatch[3].replace(/,/g, '')) * scale(tokenMatch[4]);
+        if (Number.isFinite(used) && Number.isFinite(total) && total > 0) {
+          context.used = used;
+          context.total = total;
+          context.percent = Math.max(0, Math.min(100, Math.round((used / total) * 1000) / 10));
+        }
+      }
+    }
+    context.label = raw;
+  }
+
+  const newChatButton = firstVisible(cfg.controls.newChat);
+  const controls = {
+    model: {
+      current: modelName || null,
+      options: availableModels,
+    },
+    mode: {
+      current: modeName || null,
+      options: cfg.controls.modes.slice(),
+    },
+    context: context,
+    newChatAvailable: Boolean(newChatButton),
+  };
+
   const chats = [];
   const threadRows = queryAll(cfg.threadItems).filter(isVisible);
   for (const item of threadRows) {
@@ -788,10 +1022,208 @@ function readUi(cfg) {
     actions: actions,
     streaming: streaming,
     composer: composerState,
+    operations: operations,
+    controls: controls,
     approvalDetail: approvalDetail,
     statusLine: statusLine,
     at: Date.now(),
   };
+}
+
+/**
+ * Scrolls the open chat from the oldest loaded row to the newest one. The
+ * renderer may virtualize long threads, so this walks the scroll container in
+ * viewport-sized steps and accumulates rows by id. The original scroll
+ * position is restored afterwards.
+ */
+function readHistory(input) {
+  const cfg = input.cfg;
+  const options = input.options;
+  const queryAll = function (selector, root) {
+    try {
+      return Array.from((root || document).querySelectorAll(selector));
+    } catch (error) {
+      return [];
+    }
+  };
+
+  const isVisible = function (element) {
+    if (!element || !element.isConnected) return false;
+    const rect = element.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return false;
+    if (!element.getClientRects().length) return false;
+    const style = window.getComputedStyle(element);
+    return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+  };
+
+  const textOf = function (element) {
+    const raw = (element.innerText || element.textContent || '') + '';
+    return raw.replace(/\u00a0/g, ' ').replace(/\r/g, '').trim();
+  };
+
+  const attr = function (element, name) {
+    return (element.getAttribute(name) || '').trim();
+  };
+
+  const clamp = function (value, max) {
+    const text = String(value || '');
+    return text.length > max ? text.slice(0, max) : text;
+  };
+
+  const stripNoise = function (node) {
+    const clone = node.cloneNode(true);
+    const noise = clone.querySelectorAll('button, [role="button"], svg, style, script, [aria-hidden="true"], [data-thread-find-ignore], [data-user-message-footer]');
+    for (let index = 0; index < noise.length; index += 1) noise[index].remove();
+    return textOf(clone);
+  };
+
+  const hash = function (value) {
+    let result = 2166136261;
+    const text = String(value || '');
+    for (let index = 0; index < text.length; index += 1) {
+      result ^= text.charCodeAt(index);
+      result = Math.imul(result, 16777619);
+    }
+    return (result >>> 0).toString(36);
+  };
+
+  const wait = function (ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  };
+
+  const findScroller = function () {
+    let node = null;
+    for (const selector of cfg.messages) {
+      const rows = queryAll(selector);
+      if (rows.length) {
+        node = rows[rows.length - 1];
+        break;
+      }
+    }
+    if (!node) node = document.querySelector('main') || document.body;
+    let current = node;
+    while (current && current !== document.body && current !== document.documentElement) {
+      const style = window.getComputedStyle(current);
+      if (/(auto|scroll|overlay)/.test(style.overflowY) && current.scrollHeight > current.clientHeight + 24) {
+        return current;
+      }
+      current = current.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+  };
+
+  const messages = [];
+  const seen = new Set();
+  const collect = function () {
+    let rows = [];
+    for (const selector of cfg.messages) {
+      const found = queryAll(selector).filter(isVisible);
+      if (found.length) {
+        rows = found;
+        break;
+      }
+    }
+    rows = rows.filter(function (element) {
+      return !rows.some(function (other) { return other !== element && other.contains(element); });
+    });
+
+    for (const row of rows) {
+      const roleAttribute = (attr(row, 'data-message-role') || attr(row, 'data-message-author-role') || attr(row, 'data-role')).toLowerCase();
+      const structured = row.hasAttribute('data-message-role') || row.hasAttribute('data-message-author-role') || row.hasAttribute('data-message-id');
+      if (structured && !roleAttribute) continue;
+
+      let role = 'unknown';
+      if (/user|human/.test(roleAttribute)) role = 'user';
+      else if (/assistant|agent|bot|ai/.test(roleAttribute)) role = 'assistant';
+      else if (structured) continue;
+
+      let text = '';
+      const userBody = row.querySelector('[data-user-message-body]');
+      if (userBody) text = stripNoise(userBody);
+      if (!text) {
+        const bodies = Array.from(row.querySelectorAll('.chat-markdown, [data-message-content]')).filter(isVisible);
+        if (bodies.length) {
+          text = bodies.map(function (body) { return stripNoise(body); }).filter(Boolean).join('\n\n');
+        }
+      }
+      if (!text) text = stripNoise(row);
+      text = clamp(text, cfg.maxMessageChars);
+      if (!text) continue;
+
+      const timeElement = row.querySelector('time[datetime]');
+      const timeValue = timeElement ? attr(timeElement, 'datetime') : '';
+      // Include the position so repeated messages ("continue", "yes") are not
+      // collapsed into one history row when the DOM has no stable message id.
+      const id = attr(row, 'data-message-id') ||
+        'hist-' + hash(role + '|' + text + '|' + timeValue + '|' + messages.length);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      messages.push({
+        id: id,
+        role: role,
+        text: text,
+        at: timeElement ? attr(timeElement, 'datetime') : '',
+      });
+      if (messages.length >= options.maxMessages) return false;
+    }
+    return true;
+  };
+
+  const scroller = findScroller();
+  const originalTop = scroller ? scroller.scrollTop : 0;
+  const stepSize = scroller ? Math.max(240, Math.floor(scroller.clientHeight * 0.7)) : 600;
+  let totalHeight = scroller ? scroller.scrollHeight : 0;
+  let previousHeight = -1;
+  let truncated = false;
+
+  const setTop = function (value) {
+    if (!scroller) return;
+    scroller.scrollTop = value;
+    scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+  };
+
+  return (async function () {
+    // Scroll to the very top once per growth cycle. This is what asks the app
+    // to load older messages in virtualized threads.
+    if (scroller) {
+      for (let attempt = 0; attempt < 16; attempt += 1) {
+        setTop(0);
+        await wait(180);
+        const height = scroller.scrollHeight;
+        if (height <= previousHeight + 8 && scroller.scrollTop <= 2) break;
+        previousHeight = height;
+      }
+      totalHeight = scroller.scrollHeight;
+    }
+
+    let position = 0;
+    let guard = 0;
+    while (guard < 260) {
+      guard += 1;
+      if (scroller) {
+        setTop(position);
+        await wait(110);
+      }
+      const room = collect();
+      if (!room) { truncated = true; break; }
+      if (!scroller) break;
+      const nextHeight = scroller.scrollHeight;
+      if (nextHeight > totalHeight + 8) totalHeight = nextHeight;
+      position += stepSize;
+      if (position >= totalHeight + stepSize) break;
+    }
+
+    if (scroller) {
+      setTop(originalTop);
+      await wait(40);
+    }
+    return {
+      messages: messages,
+      total: messages.length,
+      truncated: truncated || messages.length >= options.maxMessages,
+      scrollHeight: totalHeight,
+    };
+  })();
 }
 
 const COMPOSER_SELECTORS = [
@@ -840,6 +1272,75 @@ const READ_CONFIG = {
     '[data-chat-composer-top-drawer]',
     '[data-chat-composer-collapsed-controls]',
   ],
+  controls: {
+    modelTrigger: [
+      '[data-testid="model-selector"]',
+      '[data-testid="model-picker"]',
+      '[data-testid*="model-select"]',
+      'button[data-model]',
+      '[aria-label^="Model" i]',
+      '[aria-label*="select model" i]',
+      '[aria-label*="change model" i]',
+      'button[aria-haspopup="listbox"][aria-label*="model" i]',
+    ],
+    modeTrigger: [
+      '[data-testid="permission-mode"]',
+      '[data-testid="permission-selector"]',
+      '[data-testid*="permission-mode"]',
+      '[data-permission-mode]',
+      'button[data-mode]',
+      '[aria-label*="permission mode" i]',
+      '[aria-label^="Permission" i]',
+      '[aria-label*="access mode" i]',
+    ],
+    context: [
+      '[data-testid="context-usage"]',
+      '[data-testid="context-meter"]',
+      '[data-context-usage]',
+      '[data-context-meter]',
+      '[aria-label*="context" i][role="progressbar"]',
+      '[aria-label*="context" i]',
+      '[role="progressbar"][data-testid*="context" i]',
+    ],
+    modelOption: [
+      '[role="menu"] [role="menuitem"]',
+      '[role="listbox"] [role="option"]',
+      '[data-radix-collection-item]',
+      '[data-testid*="model-option"]',
+      '[data-model-option]',
+      '[role="dialog"] button',
+    ],
+    modeOption: [
+      '[role="menu"] [role="menuitem"]',
+      '[role="listbox"] [role="option"]',
+      '[data-radix-collection-item]',
+      '[data-testid*="permission-option"]',
+      '[data-mode-option]',
+      '[role="dialog"] button',
+    ],
+    newChat: [
+      '[data-testid="new-chat"]',
+      '[data-testid="new-chat-button"]',
+      'button[aria-label*="new chat" i]',
+      'button[aria-label*="new conversation" i]',
+      '[role="button"][aria-label*="new chat" i]',
+    ],
+    modes: ['Full access', 'Ask', 'Auto'],
+  },
+  operations: {
+    selectors: [
+      '[data-tool-call]',
+      '[data-operation]',
+      '[data-timeline-row-kind]',
+      '[data-testid^="tool-call"]',
+      '[data-testid^="tool-"]',
+      '[data-testid*="terminal"]',
+      '[data-testid*="operation"]',
+      '[class*="tool-call"]',
+      '[class*="toolCall"]',
+      '[class*="terminal"]',
+    ],
+  },
   actions: [
     {
       action: 'accept',
@@ -1174,6 +1675,248 @@ class AppBridge {
       await this.page.waitForTimeout(DEFAULTS.actionSettleMs);
     });
   }
+
+  async captureHistory(maxMessages) {
+    const page = this.requirePage();
+    const limit = Math.max(1, Math.min(MAX_HISTORY_MESSAGES, Number(maxMessages) || MAX_HISTORY_MESSAGES));
+    return this.queue.run(async () => {
+      try {
+        const options = { maxMessages: limit };
+        const result = await Promise.race([
+          page.evaluate(readHistory, { cfg: READ_CONFIG, options: options }),
+          sleep(DEFAULTS.historyScanMs).then(function () {
+            throw new BridgeError('HISTORY_TIMEOUT', 'Reading the full conversation timed out; showing the messages loaded so far.', 504);
+          }),
+        ]);
+        return result;
+      } catch (error) {
+        this.reportFailure(error);
+        if (error instanceof BridgeError) throw error;
+        throw new BridgeError('HISTORY_UNAVAILABLE', 'Could not read the full conversation: ' + error.message, 503);
+      }
+    });
+  }
+
+  async readControls(expand) {
+    const ui = await this.captureUi();
+    const controls = JSON.parse(JSON.stringify(ui.controls || {}));
+    controls.model = controls.model || { current: null, options: [] };
+    controls.mode = controls.mode || { current: null, options: READ_CONFIG.controls.modes.slice() };
+    controls.context = controls.context || { percent: null, used: null, total: null, label: '', raw: '' };
+
+    if (expand) {
+      if (!controls.model.options || controls.model.options.length === 0) {
+        controls.model.options = await this.listControlOptions('model');
+      }
+      if (!controls.mode.options || controls.mode.options.length <= READ_CONFIG.controls.modes.length) {
+        const modes = await this.listControlOptions('mode');
+        if (modes.length) controls.mode.options = modes;
+      }
+      const refreshed = await this.captureUi();
+      controls.model.current = (refreshed.controls && refreshed.controls.model.current) || controls.model.current;
+      controls.mode.current = (refreshed.controls && refreshed.controls.mode.current) || controls.mode.current;
+      controls.context = (refreshed.controls && refreshed.controls.context) || controls.context;
+    }
+    return controls;
+  }
+
+  async listControlOptions(kind) {
+    const selector = kind === 'model'
+      ? READ_CONFIG.controls.modelTrigger
+      : READ_CONFIG.controls.modeTrigger;
+    const optionSelector = (kind === 'model'
+      ? READ_CONFIG.controls.modelOption
+      : READ_CONFIG.controls.modeOption).join(',');
+    const page = this.requirePage();
+
+    return this.queue.run(async () => {
+      const trigger = await this.firstVisible(selector);
+      if (!trigger) return [];
+      const options = [];
+      try {
+        await trigger.click({ timeout: 5000 });
+        await page.waitForTimeout(260);
+        const locator = page.locator(optionSelector);
+        const count = Math.min(await locator.count(), 60);
+        for (let index = 0; index < count; index += 1) {
+          const option = locator.nth(index);
+          try {
+            if (!(await option.isVisible())) continue;
+            const label = String(await option.innerText()).replace(/\s+/g, ' ').trim();
+            if (!label || label.length > 100) continue;
+            if (/^(select|choose|change|cancel|close)$/i.test(label)) continue;
+            if (kind === 'mode') {
+              const lower = label.toLowerCase();
+              const isMode = READ_CONFIG.controls.modes.some(function (mode) {
+                return lower === mode.toLowerCase() || lower.indexOf(mode.toLowerCase()) !== -1;
+              });
+              if (!isMode) continue;
+            }
+            if (options.indexOf(label) === -1) options.push(label);
+          } catch (error) { /* stale menu entry */ }
+        }
+      } finally {
+        try { await page.keyboard.press('Escape'); } catch (error) { /* menu may already be closed */ }
+        await page.waitForTimeout(120);
+      }
+      return options;
+    });
+  }
+
+  async selectControl(kind, value) {
+    const triggers = kind === 'model'
+      ? READ_CONFIG.controls.modelTrigger
+      : READ_CONFIG.controls.modeTrigger;
+    const optionSelector = (kind === 'model'
+      ? READ_CONFIG.controls.modelOption
+      : READ_CONFIG.controls.modeOption).join(',');
+    const page = this.requirePage();
+    const desired = String(value || '').replace(/\s+/g, ' ').trim();
+    if (!desired || desired.length > 120) {
+      throw new BridgeError('INVALID_OPTION', 'Choose a valid ' + kind + '.', 400);
+    }
+
+    return this.queue.run(async () => {
+      const trigger = await this.firstVisible(triggers);
+      if (!trigger) {
+        throw new BridgeError(
+          'CONTROL_UNAVAILABLE',
+          'The ' + kind + ' selector is not visible in DeepAI Code right now.',
+          409
+        );
+      }
+
+      const currentLabel = String(await trigger.innerText().catch(function () { return ''; }))
+        .replace(/\s+/g, ' ').trim().toLowerCase();
+      if (currentLabel && currentLabel.indexOf(desired.toLowerCase()) !== -1 && currentLabel.length < desired.length + 40) {
+        return { changed: false, current: desired };
+      }
+
+      try {
+        await trigger.click({ timeout: 6000 });
+        await page.waitForTimeout(300);
+      } catch (error) {
+        throw new BridgeError('CONTROL_UNAVAILABLE', 'Could not open the ' + kind + ' menu: ' + error.message, 409);
+      }
+
+      try {
+        const locator = page.locator(optionSelector);
+        const count = Math.min(await locator.count(), 80);
+        let exact = null;
+        let partial = null;
+        for (let index = 0; index < count; index += 1) {
+          const option = locator.nth(index);
+          try {
+            if (!(await option.isVisible())) continue;
+            const label = String(await option.innerText()).replace(/\s+/g, ' ').trim();
+            if (!label) continue;
+            if (kind === 'mode' && !READ_CONFIG.controls.modes.some(function (mode) {
+              return label.toLowerCase().indexOf(mode.toLowerCase()) !== -1;
+            })) continue;
+            if (label.toLowerCase() === desired.toLowerCase()) { exact = option; break; }
+            if (!partial && label.toLowerCase().indexOf(desired.toLowerCase()) !== -1) partial = option;
+          } catch (error) { /* stale option */ }
+        }
+        const chosen = exact || partial;
+        if (!chosen) {
+          throw new BridgeError(
+            'OPTION_UNAVAILABLE',
+            'The ' + kind + ' "' + desired + '" is not available in the current menu.',
+            409
+          );
+        }
+        await chosen.click({ timeout: 6000 });
+        await page.waitForTimeout(DEFAULTS.actionSettleMs);
+        return { changed: true, current: desired };
+      } finally {
+        try { await page.keyboard.press('Escape'); } catch (error) { /* ignore */ }
+      }
+    });
+  }
+
+  async newChat() {
+    const page = this.requirePage();
+    return this.queue.run(async () => {
+      let target = await this.firstVisible(READ_CONFIG.controls.newChat);
+      if (!target) {
+        const roleButton = page.getByRole('button', { name: /new chat|new conversation/i }).first();
+        if (await roleButton.count() > 0 && await roleButton.isVisible().catch(function () { return false; })) {
+          target = roleButton;
+        }
+      }
+      if (!target) {
+        throw new BridgeError('ACTION_UNAVAILABLE', 'The New Chat button is not visible in DeepAI Code.', 409);
+      }
+      await target.click({ timeout: 6000 });
+      await page.waitForTimeout(700);
+      return true;
+    });
+  }
+
+  async screenshot() {
+    const page = this.requirePage();
+    return this.queue.run(async () => {
+      let dimensions;
+      try {
+        dimensions = await page.evaluate(function () {
+          return {
+            width: Math.max(1, window.innerWidth || 0),
+            height: Math.max(1, window.innerHeight || 0),
+            dpr: window.devicePixelRatio || 1,
+          };
+        });
+      } catch (error) {
+        dimensions = { width: 1280, height: 800, dpr: 1 };
+      }
+      let buffer;
+      try {
+        buffer = await page.screenshot({
+          type: 'jpeg',
+          quality: Math.max(25, Math.min(85, CONFIG.screenQuality)),
+          animations: 'disabled',
+          caret: 'hide',
+          timeout: 12000,
+        });
+      } catch (error) {
+        this.reportFailure(error);
+        throw new BridgeError('SCREEN_UNAVAILABLE', 'Could not capture the DeepAI Code window: ' + error.message, 503);
+      }
+      runtime.screen = {
+        width: Math.max(1, Math.floor(dimensions.width)),
+        height: Math.max(1, Math.floor(dimensions.height)),
+        at: Date.now(),
+      };
+      return {
+        image: buffer.toString('base64'),
+        mimeType: 'image/jpeg',
+        width: runtime.screen.width,
+        height: runtime.screen.height,
+        quality: CONFIG.screenQuality,
+        at: new Date(runtime.screen.at).toISOString(),
+      };
+    });
+  }
+
+  async screenTap(x, y) {
+    const page = this.requirePage();
+    const screen = runtime.screen || { width: 0, height: 0 };
+    return this.queue.run(async () => {
+      let width = screen.width;
+      let height = screen.height;
+      if (!width || !height) {
+        const dimensions = await page.evaluate(function () {
+          return { width: Math.max(1, window.innerWidth || 0), height: Math.max(1, window.innerHeight || 0) };
+        });
+        width = dimensions.width;
+        height = dimensions.height;
+      }
+      const px = Math.max(0, Math.min(width - 1, Math.round(x * width)));
+      const py = Math.max(0, Math.min(height - 1, Math.round(y * height)));
+      await page.mouse.click(px, py, { delay: 35 });
+      await page.waitForTimeout(160);
+      return { x: px, y: py, width: width, height: height };
+    });
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1188,7 +1931,10 @@ function normalizeMessages(rawMessages) {
     const previous = output[output.length - 1];
     if (previous && previous.role === raw.role && previous.text === text) continue;
     const role = raw.role === 'user' ? 'user' : raw.role === 'assistant' ? 'assistant' : 'unknown';
-    const id = raw.id || 'msg-' + crypto.createHash('sha1').update(role + ':' + text).digest('hex').slice(0, 12);
+    const id = raw.id || 'msg-' + crypto.createHash('sha1')
+      .update(role + ':' + text + ':' + String(raw.at || ''))
+      .digest('hex')
+      .slice(0, 12);
     output.push({
       id: id,
       role: role,
@@ -1199,10 +1945,98 @@ function normalizeMessages(rawMessages) {
   return output.slice(-MAX_MESSAGES);
 }
 
+function normalizeOperations(rawOperations) {
+  const output = [];
+  const seen = new Set();
+  for (const raw of rawOperations || []) {
+    const detail = String(raw.detail || raw.text || '').replace(/\u0000/g, '').trim();
+    if (!detail) continue;
+    const id = String(raw.id || '').trim().slice(0, 120) ||
+      'op-' + crypto.createHash('sha1').update(raw.kind + ':' + detail).digest('hex').slice(0, 12);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const status = ['running', 'done', 'error'].indexOf(String(raw.status)) !== -1
+      ? String(raw.status)
+      : 'done';
+    const kind = ['terminal', 'file', 'tool'].indexOf(String(raw.kind)) !== -1
+      ? String(raw.kind)
+      : 'tool';
+    output.push({
+      id: id,
+      kind: kind,
+      title: String(raw.title || 'Tool activity').slice(0, 160),
+      detail: detail.slice(0, 6000),
+      status: status,
+      at: raw.at || null,
+    });
+    if (output.length >= MAX_OPERATIONS) break;
+  }
+  return output;
+}
+
+function mergeHistoryMessages(history, live) {
+  const full = history && Array.isArray(history.messages) ? history.messages : [];
+  if (!full.length) return live;
+
+  // History rows and visible rows can have different DOM ids (or none at all),
+  // so match their content first and use the id only as a tie-breaker. Without
+  // this, every live message would be appended to the history as a duplicate.
+  const exact = new Map();
+  const loose = new Map();
+  const output = full.slice();
+  output.forEach(function (message, index) {
+    const role = String(message.role || '');
+    const text = String(message.text || '');
+    exact.set(role + '\u0000' + text + '\u0000' + String(message.at || ''), index);
+    loose.set(role + '\u0000' + text, index);
+  });
+  for (const message of live) {
+    const role = String(message.role || '');
+    const text = String(message.text || '');
+    const key = role + '\u0000' + text + '\u0000' + String(message.at || '');
+    let index = exact.get(key);
+    if (index === undefined) index = loose.get(role + '\u0000' + text);
+    if (index !== undefined) {
+      output[index] = message;
+      exact.set(key, index);
+      loose.set(role + '\u0000' + text, index);
+    } else {
+      output.push(message);
+      exact.set(key, output.length - 1);
+      loose.set(role + '\u0000' + text, output.length - 1);
+    }
+  }
+  return output;
+}
+
+function activeHistory(chat) {
+  const history = runtime.history;
+  if (!history) return null;
+  const chatId = chat ? String(chat.id || '') : '';
+  const chatTitle = chat ? String(chat.title || '') : '';
+  const historyId = String(history.chatId || '');
+  const historyTitle = String(history.chatTitle || '');
+
+  if (chatId) {
+    if (historyId) return historyId === chatId ? history : null;
+    // Older captures may only have a title. Accept the history only when that
+    // title proves it belongs to the open chat; never merge an unverified one.
+    return historyTitle && chatTitle && historyTitle === chatTitle ? history : null;
+  }
+  if (!chatTitle) return null;
+  return historyTitle && historyTitle === chatTitle ? history : null;
+}
+
 function composeSnapshot(ui, bridge, previous) {
   const chats = (ui.chats || []).map(function (chat) {
+    // The page can render a thread row without a stable id. Fall back to a
+    // content-derived id (not the per-capture DOM key), otherwise full history
+    // would be rejected as belonging to another chat after a re-render.
+    const hasStableId = chat.id && chat.id !== chat.key;
     return {
-      id: String(chat.id || chat.key),
+      id: hasStableId
+        ? String(chat.id)
+        : 'chat:' + String(chat.project || '') + ':' + String(chat.title),
       title: String(chat.title),
       project: chat.project ? String(chat.project) : null,
       active: Boolean(chat.active),
@@ -1222,7 +2056,11 @@ function composeSnapshot(ui, bridge, previous) {
     project.chats += 1;
   }
 
-  const messages = normalizeMessages(ui.messages);
+  const liveMessages = normalizeMessages(ui.messages);
+  const history = activeHistory(activeChat || { id: null, title: ui.title || '' });
+  const allMessages = history ? mergeHistoryMessages(history, liveMessages) : liveMessages;
+  const messages = allMessages.slice(-MAX_MESSAGES);
+  const operations = normalizeOperations(ui.operations);
   const allActions = (ui.actions || []).map(function (action) {
     return {
       action: action.action,
@@ -1267,9 +2105,17 @@ function composeSnapshot(ui, bridge, previous) {
     actions: allActions,
     approvalDetail: clampText(ui.approvalDetail || '', 800),
     composer: ui.composer || { found: false, empty: true, disabled: true },
+    controls: ui.controls || null,
     messages: messages,
+    operations: operations,
+    history: {
+      loaded: Boolean(history),
+      total: allMessages.length,
+      truncated: Boolean(history && history.truncated),
+      capturedAt: history ? history.capturedAt : null,
+    },
     lastMessage: messages.length ? messages[messages.length - 1] : null,
-    messageCount: messages.length,
+    messageCount: allMessages.length,
     stale: false,
   };
 }
@@ -1293,7 +2139,12 @@ function disconnectedSnapshot(errorMessage, previous) {
     actions: [],
     approvalDetail: '',
     composer: { found: false, empty: true, disabled: true },
+    controls: previous ? previous.controls : null,
     messages: previousMessages,
+    operations: previous && previous.operations ? previous.operations : [],
+    history: previous && previous.history
+      ? previous.history
+      : { loaded: false, total: previousMessages.length, truncated: false, capturedAt: null },
     lastMessage: previousMessages.length ? previousMessages[previousMessages.length - 1] : null,
     messageCount: previousMessages.length,
     stale: true,
@@ -1310,6 +2161,9 @@ function statusPayload(snapshot) {
     agent: snapshot.agent,
     actions: snapshot.actions,
     composer: snapshot.composer,
+    controls: snapshot.controls,
+    operations: snapshot.operations,
+    history: snapshot.history,
     approvalDetail: snapshot.approvalDetail,
     lastMessage: snapshot.lastMessage,
     messageCount: snapshot.messageCount,
@@ -1531,6 +2385,7 @@ async function startTunnel() {
       success('Public tunnel is ready: ' + value);
       finish(value);
       broadcastCurrentStatus();
+      publishGist().catch(function (error) { debug('Gist sync failed: ' + error.message); });
       if (pairingPrinted && !pairingHadPublicUrl) {
         printUpdatedPairing().catch(function (error) { debug('Updated QR failed: ' + error.message); });
       }
@@ -1544,6 +2399,132 @@ async function startTunnel() {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Optional Gist URL mirror                                                   */
+/* -------------------------------------------------------------------------- */
+
+function httpsJson(method, url, token, body) {
+  return new Promise(function (resolve, reject) {
+    const payload = body ? Buffer.from(JSON.stringify(body), 'utf8') : null;
+    const request = https.request({
+      method: method,
+      hostname: 'api.github.com',
+      path: new URL(url).pathname,
+      timeout: 15000,
+      headers: {
+        'user-agent': 'deepai-code-remote-control/' + VERSION,
+        accept: 'application/vnd.github+json',
+        authorization: 'Bearer ' + token,
+        'x-github-api-version': '2022-11-28',
+        ...(payload ? {
+          'content-type': 'application/json',
+          'content-length': payload.length,
+        } : {}),
+      },
+    }, function (response) {
+      let raw = '';
+      response.setEncoding('utf8');
+      response.on('data', function (chunk) { raw += chunk; });
+      response.on('end', function () {
+        let parsed = null;
+        try { parsed = raw ? JSON.parse(raw) : null; } catch (error) { /* keep null */ }
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          resolve(parsed);
+        } else {
+          reject(new Error('GitHub API HTTP ' + response.statusCode +
+            (parsed && parsed.message ? ': ' + parsed.message : '')));
+        }
+      });
+    });
+    request.on('timeout', function () { request.destroy(new Error('GitHub API timed out')); });
+    request.on('error', reject);
+    if (payload) request.write(payload);
+    request.end();
+  });
+}
+
+function persistEnvValue(key, value) {
+  let lines = [];
+  if (fs.existsSync(ENV_FILE)) {
+    try { lines = fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/); } catch (error) { lines = []; }
+  }
+  let replaced = false;
+  const output = [];
+  for (const line of lines) {
+    if (new RegExp('^\\s*' + key + '\\s*=').test(line)) {
+      if (!replaced) { output.push(key + '=' + value); replaced = true; }
+      continue;
+    }
+    output.push(line);
+  }
+  if (!replaced) output.push(key + '=' + value);
+  try {
+    fs.writeFileSync(ENV_FILE, output.join('\n').replace(/\n+$/, '') + '\n', { mode: 0o600 });
+  } catch (error) {
+    warn('Could not save ' + key + ' to .env: ' + error.message);
+  }
+}
+
+function gistPairingPayload() {
+  return {
+    protocol: PAIRING_PROTOCOL,
+    version: VERSION,
+    updatedAt: isoNow(),
+    localUrl: localUrl,
+    tailscaleUrl: tailscaleUrl,
+    publicUrl: publicUrl,
+  };
+}
+
+async function publishGist() {
+  const token = String(process.env.GIST_TOKEN || process.env.GITHUB_GIST_TOKEN || '').trim();
+  if (!token) return null;
+  if (!gistId && !envBool('GIST_CREATE', false)) {
+    debug('Gist sync skipped: set GIST_ID or GIST_CREATE=true.');
+    return null;
+  }
+  const filename = String(process.env.GIST_FILENAME || 'deepai-bridge.json').trim() || 'deepai-bridge.json';
+  const content = JSON.stringify(gistPairingPayload(), null, 2);
+  const body = {
+    description: 'DeepAI Code Remote bridge URLs (no token)',
+    files: {},
+  };
+  body.files[filename] = { content: content };
+
+  try {
+    let result;
+    if (gistId) {
+      result = await httpsJson('PATCH', 'https://api.github.com/gists/' + encodeURIComponent(gistId), token, body);
+    } else {
+      body.public = false;
+      result = await httpsJson('POST', 'https://api.github.com/gists', token, body);
+      if (result && result.id) {
+        gistId = result.id;
+        persistEnvValue('GIST_ID', gistId);
+        success('Created a secret Gist for URL fallback: ' + gistId);
+      }
+    }
+    const file = result && result.files ? result.files[filename] : null;
+    const owner = result && result.owner && result.owner.login ? result.owner.login : '';
+    if (file && result.id && owner) {
+      // The per-revision raw_url changes after every PATCH. This stable URL
+      // always redirects to the latest revision of the same file.
+      gistRawUrl = 'https://gist.githubusercontent.com/' + encodeURIComponent(owner) +
+        '/' + encodeURIComponent(result.id) + '/raw/' + encodeURIComponent(filename);
+    } else if (file && file.raw_url) {
+      gistRawUrl = file.raw_url;
+    }
+    if (gistRawUrl) {
+      runtime.lastGistUrl = publicUrl || tailscaleUrl || localUrl;
+      debug('Gist URL mirror updated.');
+    }
+    return result;
+  } catch (error) {
+    warn('Gist URL mirror failed: ' + error.message);
+    return null;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Runtime state                                                              */
 /* -------------------------------------------------------------------------- */
 
@@ -1554,12 +2535,16 @@ let CONFIG = {
   pollMs: DEFAULTS.pollMs,
   tunnel: DEFAULTS.tunnel,
   tunnelWaitMs: DEFAULTS.tunnelWaitMs,
+  screenQuality: DEFAULTS.screenQuality,
 };
 
 let API_TOKEN = '';
 let bridge = null;
 let localUrl = '';
+let tailscaleUrl = null;
 let publicUrl = null;
+let gistRawUrl = null;
+let gistId = null;
 let tunnel = null;
 let tunnelRestarts = 0;
 let shuttingDown = false;
@@ -1576,6 +2561,49 @@ const runtime = {
   hash: '',
   lastConnected: null,
   lastError: null,
+  history: null,
+  historyLoading: null,
+  screen: null,
+  lastGistUrl: null,
+
+  async refreshHistory(force) {
+    if (!bridge || !bridge.ready) return null;
+    if (this.historyLoading) return this.historyLoading;
+    this.historyLoading = (async () => {
+      try {
+        const result = await bridge.captureHistory(MAX_HISTORY_MESSAGES);
+        const chat = this.snapshot && this.snapshot.chat ? this.snapshot.chat : {};
+        this.history = {
+          chatId: chat.id || null,
+          chatTitle: chat.title || null,
+          messages: Array.isArray(result.messages) ? result.messages : [],
+          truncated: Boolean(result.truncated),
+          total: Number(result.total) || 0,
+          capturedAt: isoNow(),
+          capturedMs: Date.now(),
+        };
+        debug('History captured: ' + this.history.total + ' messages' +
+          (this.history.truncated ? ' (truncated)' : '') + '.');
+        return this.history;
+      } catch (error) {
+        warn('Full history scan failed: ' + error.message);
+        return this.history;
+      } finally {
+        this.historyLoading = null;
+      }
+    })();
+    return this.historyLoading;
+  },
+
+  needsHistory() {
+    if (!bridge || !bridge.ready) return false;
+    if (!this.history) return true;
+    if (Date.now() - this.history.capturedMs > 10 * 60 * 1000) return true;
+    const chat = this.snapshot && this.snapshot.chat;
+    if (chat && chat.id && this.history.chatId && chat.id !== this.history.chatId) return true;
+    if (chat && !chat.id && chat.title && this.history.chatTitle && chat.title !== this.history.chatTitle) return true;
+    return false;
+  },
 
   async capture(force) {
     if (!force && this.snapshot && Date.now() - this.snapshot.at < 900) return this.snapshot;
@@ -1609,12 +2637,14 @@ function bridgeInfo() {
   return {
     name: 'DeepAI Code Remote Control - Desktop Bridge',
     version: VERSION,
-    protocol: 1,
+    protocol: PAIRING_PROTOCOL,
     startedAt: startedAt,
     host: CONFIG.host,
     port: CONFIG.port,
     localUrl: localUrl,
+    tailscaleUrl: tailscaleUrl,
     publicUrl: publicUrl,
+    gistRawUrl: gistRawUrl,
     tunnelEnabled: Boolean(CONFIG.tunnel),
     cdpUrl: CONFIG.cdpUrl,
     clients: wss ? wss.clients.size : 0,
@@ -1632,6 +2662,9 @@ function snapshotHash(snapshot) {
       return action.action + ':' + action.label + ':' + action.disabled;
     }),
     messages: snapshot.messages,
+    operations: snapshot.operations,
+    controls: snapshot.controls,
+    history: snapshot.history,
     composer: snapshot.composer,
     approvalDetail: snapshot.approvalDetail,
     stale: snapshot.stale,
@@ -1693,6 +2726,22 @@ async function tick() {
     snapshot = disconnectedSnapshot(error.message, runtime.snapshot);
   }
   publishSnapshot(snapshot, false);
+  if (runtime.needsHistory()) {
+    runtime.refreshHistory(false)
+      .then(function () {
+        if (runtime.history && runtime.snapshot) {
+          runtime.snapshot.history = {
+            loaded: true,
+            total: runtime.history.messages.length,
+            truncated: runtime.history.truncated,
+            capturedAt: runtime.history.capturedAt,
+          };
+          runtime.snapshot.messageCount = runtime.history.messages.length;
+          broadcastCurrentStatus();
+        }
+      })
+      .catch(function (error) { debug('History refresh failed: ' + error.message); });
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1854,14 +2903,20 @@ function createApp() {
       data: {
         name: 'DeepAI Code Remote Control - Desktop Bridge',
         version: VERSION,
-        protocol: 1,
+        protocol: PAIRING_PROTOCOL,
         endpoints: {
           status: 'GET /api/status',
           chats: 'GET /api/chats',
-          messages: 'GET /api/messages',
+          messages: 'GET /api/messages?full=1',
+          controls: 'GET /api/controls',
           switchChat: 'POST /api/switch-chat',
           send: 'POST /api/send',
           action: 'POST /api/action',
+          setModel: 'POST /api/set-model',
+          setMode: 'POST /api/set-mode',
+          newChat: 'POST /api/new-chat',
+          screen: 'GET /api/screen',
+          screenTap: 'POST /api/screen-tap',
           refresh: 'POST /api/refresh',
           websocket: 'WS /ws?token=...',
         },
@@ -1891,18 +2946,135 @@ function createApp() {
 
   app.get('/api/messages', route(async function (req, res) {
     await ensureBridgeReady();
-    const snapshot = await runtime.capture(false);
+    const full = req.query.full === '1' || req.query.full === 'true';
+    let snapshot = await runtime.capture(true);
+    let history = activeHistory(snapshot.chat);
+    if (full && (!history || req.query.refresh === '1')) {
+      await runtime.refreshHistory(true);
+      // A chat can change while the scan runs. Re-read the UI and only merge a
+      // history that still belongs to the open chat.
+      snapshot = await runtime.capture(true);
+      history = activeHistory(snapshot.chat);
+    }
     const requestedLimit = Number(req.query.limit);
-    const limit = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(requestedLimit, MAX_MESSAGES)) : 30;
+    const max = full ? MAX_HISTORY_MESSAGES : MAX_MESSAGES;
+    const limit = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(requestedLimit, max)) : (full ? MAX_HISTORY_MESSAGES : 30);
+    const source = full && history
+      ? mergeHistoryMessages(history, snapshot.messages)
+      : snapshot.messages;
     res.json({
       ok: true,
       data: {
-        messages: snapshot.messages.slice(-limit),
+        messages: source.slice(-limit),
         agent: snapshot.agent,
         chat: snapshot.chat,
+        operations: snapshot.operations,
+        controls: snapshot.controls,
+        history: full && history
+          ? {
+            loaded: true,
+            total: history.messages.length,
+            truncated: history.truncated,
+            capturedAt: history.capturedAt,
+          }
+          : snapshot.history,
         at: new Date(snapshot.at).toISOString(),
       },
     });
+  }));
+
+  app.get('/api/controls', commandGuard, route(async function (req, res) {
+    await ensureBridgeReady();
+    const controls = await bridge.readControls(true);
+    const snapshot = await runtime.capture(true);
+    res.json({
+      ok: true,
+      data: {
+        controls: controls,
+        status: statusPayload(snapshot),
+        at: isoNow(),
+      },
+    });
+  }));
+
+  app.post('/api/set-model', commandGuard, route(async function (req, res) {
+    const model = String((req.body && (req.body.model || req.body.name)) || '').trim();
+    if (!model || model.length > 120) {
+      throw new BridgeError('INVALID_MODEL', 'Provide a "model" name up to 120 characters.', 400);
+    }
+    await ensureBridgeReady();
+    const result = await bridge.selectControl('model', model);
+    const controls = await bridge.readControls(false);
+    const snapshot = await captureAfterCommand();
+    res.json({
+      ok: true,
+      data: {
+        changed: result.changed,
+        model: controls.model,
+        controls: controls,
+        status: statusPayload(snapshot),
+      },
+    });
+  }));
+
+  app.post('/api/set-mode', commandGuard, route(async function (req, res) {
+    const raw = String((req.body && (req.body.mode || req.body.permissionMode)) || '').trim();
+    const aliases = {
+      full: 'Full access',
+      'full access': 'Full access',
+      fullaccess: 'Full access',
+      ask: 'Ask',
+      auto: 'Auto',
+    };
+    const canonical = READ_CONFIG.controls.modes.find(function (mode) {
+      return mode.toLowerCase() === raw.toLowerCase();
+    }) || aliases[raw.toLowerCase()];
+    if (!canonical) {
+      throw new BridgeError('INVALID_MODE', 'Mode must be one of: Full access, Ask, Auto.', 400);
+    }
+    await ensureBridgeReady();
+    const result = await bridge.selectControl('mode', canonical);
+    const controls = await bridge.readControls(false);
+    const snapshot = await captureAfterCommand();
+    res.json({
+      ok: true,
+      data: {
+        changed: result.changed,
+        mode: controls.mode,
+        controls: controls,
+        status: statusPayload(snapshot),
+      },
+    });
+  }));
+
+  app.post('/api/new-chat', commandGuard, route(async function (req, res) {
+    await ensureBridgeReady();
+    await bridge.newChat();
+    runtime.history = null;
+    const snapshot = await captureAfterCommand();
+    runtime.refreshHistory(false).catch(function (error) {
+      debug('Post-new-chat history scan failed: ' + error.message);
+    });
+    res.json({ ok: true, data: { created: true, status: statusPayload(snapshot) } });
+  }));
+
+  // Screen polling is read-only and needs a higher ceiling than commands, so it
+  // relies on the authentication guard instead of the command limiter.
+  app.get('/api/screen', route(async function (req, res) {
+    await ensureBridgeReady();
+    const frame = await bridge.screenshot();
+    res.json({ ok: true, data: frame });
+  }));
+
+  app.post('/api/screen-tap', commandGuard, route(async function (req, res) {
+    const x = req.body && req.body.x;
+    const y = req.body && req.body.y;
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
+      throw new BridgeError('INVALID_TAP', 'Tap coordinates must be normalized numbers between 0 and 1.', 400);
+    }
+    await ensureBridgeReady();
+    const tap = await bridge.screenTap(x, y);
+    res.json({ ok: true, data: { tapped: true, x: tap.x, y: tap.y, width: tap.width, height: tap.height } });
   }));
 
   app.post('/api/switch-chat', commandGuard, route(async function (req, res) {
@@ -2217,16 +3389,29 @@ function setupWebSocket(httpServer) {
 /* Startup                                                                    */
 /* -------------------------------------------------------------------------- */
 
+function pairingPayload() {
+  return {
+    protocol: PAIRING_PROTOCOL,
+    localUrl: localUrl,
+    tailscaleUrl: tailscaleUrl,
+    publicUrl: publicUrl,
+    gistRawUrl: gistRawUrl,
+    token: API_TOKEN,
+  };
+}
+
 async function printPairingBlock() {
   const token = API_TOKEN;
-  const pairing = { localUrl: localUrl, publicUrl: publicUrl, token: token };
+  const pairing = pairingPayload();
 
   console.log('');
   console.log(paint(C.bold, '======================================================================'));
   console.log(paint(C.bold, '  DeepAI Code Remote Control - Desktop Bridge  v' + VERSION));
   console.log(paint(C.bold, '======================================================================'));
   console.log('  Local network : ' + paint(C.cyan, localUrl));
+  console.log('  Tailscale     : ' + (pairing.tailscaleUrl ? paint(C.cyan, pairing.tailscaleUrl) : paint(C.yellow, 'not detected')));
   console.log('  Public tunnel : ' + (pairing.publicUrl ? paint(C.green, pairing.publicUrl) : paint(C.yellow, 'starting or disabled')));
+  if (pairing.gistRawUrl) console.log('  Gist fallback : ' + paint(C.dim, pairing.gistRawUrl));
   console.log('  Security token: ' + paint(C.yellow, token));
   console.log('  CDP endpoint  : ' + CONFIG.cdpUrl);
   console.log('  Tunnel        : ' + (CONFIG.tunnel ? 'Cloudflare Quick Tunnel' : 'disabled'));
@@ -2273,7 +3458,7 @@ async function printPairingBlock() {
 
 async function printUpdatedPairing() {
   if (!pairingPrinted || !publicUrl) return;
-  const pairing = { localUrl: localUrl, publicUrl: publicUrl, token: API_TOKEN };
+  const pairing = pairingPayload();
   console.log('');
   console.log(paint(C.bold, '  Public tunnel is now ready. Updated QR code:'));
   console.log('');
@@ -2351,6 +3536,7 @@ async function main() {
     pollMs: intOption(cli.pollMs !== undefined ? cli.pollMs : process.env.POLL_INTERVAL_MS, DEFAULTS.pollMs, 300, 10000, 'poll interval'),
     tunnel: cli.tunnel !== undefined ? cli.tunnel : envBool('ENABLE_TUNNEL', DEFAULTS.tunnel),
     tunnelWaitMs: intOption(cli.tunnelWaitMs !== undefined ? cli.tunnelWaitMs : process.env.TUNNEL_WAIT_MS, DEFAULTS.tunnelWaitMs, 5000, 600000, 'tunnel wait time'),
+    screenQuality: intOption(process.env.SCREEN_QUALITY, DEFAULTS.screenQuality, 25, 85, 'screen quality'),
   };
 
   process.on('SIGINT', function () { shutdown('SIGINT'); });
@@ -2358,7 +3544,24 @@ async function main() {
 
   startedAt = isoNow();
   const lanAddress = pickLanAddress(process.env.LAN_HOST);
-  localUrl = 'http://' + lanAddress + ':' + CONFIG.port;
+  localUrl = baseUrlFor(lanAddress, CONFIG.port);
+  const tailscaleAddress = detectTailscaleAddress();
+  tailscaleUrl = tailscaleAddress ? baseUrlFor(tailscaleAddress, CONFIG.port) : null;
+
+  gistId = String(process.env.GIST_ID || '').trim() || null;
+  const configuredGistRaw = String(process.env.GIST_RAW_URL || '').trim();
+  if (configuredGistRaw) {
+    try {
+      const parsed = new URL(configuredGistRaw);
+      if (parsed.protocol === 'https:' && /(^|\.)githubusercontent\.com$/i.test(parsed.hostname)) {
+        gistRawUrl = parsed.toString();
+      } else {
+        warn('GIST_RAW_URL must be an https://gist.githubusercontent.com URL.');
+      }
+    } catch (error) {
+      warn('GIST_RAW_URL is not a valid URL.');
+    }
+  }
 
   bridge = new AppBridge({ cdpUrl: CONFIG.cdpUrl });
 
@@ -2379,6 +3582,7 @@ async function main() {
   }
 
   success('Bridge listening on ' + CONFIG.host + ':' + CONFIG.port + ' (local URL: ' + localUrl + ').');
+  if (tailscaleUrl) success('Tailscale URL: ' + tailscaleUrl);
   if (tokenInfo.source === 'generated') {
     success('Security token generated and saved to .env.');
   } else if (tokenInfo.source === 'rotated') {
@@ -2397,6 +3601,7 @@ async function main() {
     return null;
   });
   await Promise.race([tunnelStart, sleep(10000).then(function () { return null; })]);
+  await publishGist().catch(function (error) { debug('Initial Gist sync failed: ' + error.message); });
   await printPairingBlock();
   if (CONFIG.tunnel && !publicUrl) {
     info('The public tunnel is still starting; an updated QR will appear when it is ready.');

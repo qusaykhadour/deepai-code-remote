@@ -20,6 +20,14 @@
         android:theme="@style/Theme.DeepAiRemote"
         android:usesCleartextTraffic="true">
 
+        <!--
+          Cleartext is enabled at the OS layer because Android network security
+          config cannot express private IP ranges. Every request is also checked
+          by com.deepai.remote.data.NetworkPolicy: HTTP is accepted only for
+          localhost, RFC1918, link-local, and Tailscale/CGNAT addresses; public
+          hosts must use HTTPS. See README-android-network.md.
+        -->
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

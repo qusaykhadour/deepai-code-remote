@@ -4,22 +4,26 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * The JSON object printed below the pairing QR code by desktop-bridge.
  *
  * Example:
  * {
- *   "localUrl": "http://192.0.2.10:8080",
+ *   "localUrl": "http://bridge.local:8080",
+ *   "tailscaleUrl": "http://<tailscale-ip>:8080",
  *   "publicUrl": "https://random-words.trycloudflare.com",
+ *   "gistRawUrl": "https://gist.githubusercontent.com/.../raw/pairing.json",
  *   "token": "43-character-base64url-token"
  * }
  */
 @Serializable
 data class PairingPayload(
+    val protocol: Int = 2,
     val localUrl: String = "",
+    val tailscaleUrl: String? = null,
     val publicUrl: String? = null,
+    val gistRawUrl: String? = null,
     val token: String = "",
 ) {
     /**
@@ -28,15 +32,24 @@ data class PairingPayload(
      * be started with --no-tunnel, or the tunnel may not be ready yet.
      */
     fun normalized(): PairingPayload? {
+        if (protocol < 2) return null
         val cleanLocal = normalizeBaseUrl(localUrl) ?: return null
+        val cleanTailscale = tailscaleUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.let { normalizeBaseUrl(it) ?: return null }
         val cleanPublic = publicUrl
             ?.takeIf { it.isNotBlank() }
             ?.let { normalizeBaseUrl(it) ?: return null }
+        val cleanGist = gistRawUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.takeIf { NetworkPolicy.isGistUrl(it) }
         val cleanToken = token.trim()
         if (cleanToken.length < MIN_TOKEN_LENGTH) return null
         return copy(
             localUrl = cleanLocal,
+            tailscaleUrl = cleanTailscale,
             publicUrl = cleanPublic,
+            gistRawUrl = cleanGist,
             token = cleanToken,
         )
     }
@@ -67,34 +80,6 @@ data class PairingPayload(
          * default to https. Query strings and fragments are removed so a token
          * pasted into a URL can never be stored twice.
          */
-        fun normalizeBaseUrl(raw: String): String? {
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return null
-            val withScheme = if ("://" in trimmed) {
-                trimmed
-            } else {
-                val authority = trimmed.substringBefore('/')
-                val host = if (authority.startsWith("[")) {
-                    authority.substringBefore(']') + "]"
-                } else {
-                    authority.substringBefore(':')
-                }
-                val lowerHost = host.lowercase()
-                val localLooking = host.startsWith("[") ||
-                    lowerHost == "localhost" ||
-                    host.firstOrNull()?.isDigit() == true ||
-                    lowerHost.endsWith(".local")
-                (if (localLooking) "http://" else "https://") + trimmed
-            }
-            val url = withScheme.toHttpUrlOrNull() ?: return null
-            if (url.scheme != "http" && url.scheme != "https") return null
-            if (url.host.isBlank()) return null
-            return url.newBuilder()
-                .query(null)
-                .fragment(null)
-                .build()
-                .toString()
-                .trimEnd('/')
-        }
+        fun normalizeBaseUrl(raw: String): String? = NetworkPolicy.normalizeBaseUrl(raw)
     }
 }

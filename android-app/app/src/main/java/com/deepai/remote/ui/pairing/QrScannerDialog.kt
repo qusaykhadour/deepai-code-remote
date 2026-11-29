@@ -2,6 +2,7 @@ package com.deepai.remote.ui.pairing
 
 import android.util.Size
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -281,6 +282,7 @@ private class QrAnalyzer(
 ) : ImageAnalysis.Analyzer {
     private val finished = AtomicBoolean(false)
 
+    @ExperimentalGetImage
     override fun analyze(imageProxy: ImageProxy) {
         val mediaImage = imageProxy.image
         if (mediaImage == null || finished.get()) {

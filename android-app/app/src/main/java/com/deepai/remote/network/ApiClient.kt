@@ -1,12 +1,19 @@
 package com.deepai.remote.network
 
+import com.deepai.remote.data.NetworkPolicy
 import com.deepai.remote.data.model.ActionBody
 import com.deepai.remote.data.model.ApiEnvelope
 import com.deepai.remote.data.model.ApiError
 import com.deepai.remote.data.model.ChatsData
 import com.deepai.remote.data.model.CommandData
+import com.deepai.remote.data.model.ControlsData
+import com.deepai.remote.data.model.GistPairing
 import com.deepai.remote.data.model.MessagesData
+import com.deepai.remote.data.model.ScreenFrame
 import com.deepai.remote.data.model.SendBody
+import com.deepai.remote.data.model.SetModeBody
+import com.deepai.remote.data.model.SetModelBody
+import com.deepai.remote.data.model.ScreenTapBody
 import com.deepai.remote.data.model.StatusPayload
 import com.deepai.remote.data.model.SwitchChatBody
 import java.io.IOException
@@ -57,6 +64,23 @@ class ApiClient {
         .writeTimeout(15, TimeUnit.SECONDS)
         .callTimeout(35, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
+        .addInterceptor { chain ->
+            if (!NetworkPolicy.allows(chain.request().url)) {
+                throw IOException("Refusing cleartext traffic to a public host.")
+            }
+            chain.proceed(chain.request())
+        }
+        .build()
+
+    private val historyClient: OkHttpClient = client.newBuilder()
+        .readTimeout(90, TimeUnit.SECONDS)
+        .callTimeout(100, TimeUnit.SECONDS)
+        .build()
+
+    private val gistClient: OkHttpClient = client.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
         .build()
 
     /**
@@ -100,11 +124,56 @@ class ApiClient {
     suspend fun chats(baseUrl: String, token: String): ChatsData =
         callForData(request("$baseUrl/api/chats", token).get().build())
 
-    suspend fun messages(baseUrl: String, token: String, limit: Int = 40): MessagesData {
-        val safeLimit = limit.coerceIn(1, 40)
+    suspend fun messages(
+        baseUrl: String,
+        token: String,
+        limit: Int = 40,
+        full: Boolean = false,
+    ): MessagesData {
+        val safeLimit = limit.coerceIn(1, 4000)
+        val query = if (full) "?full=1&limit=$safeLimit" else "?limit=$safeLimit"
         return callForData(
-            request("$baseUrl/api/messages?limit=$safeLimit", token).get().build(),
+            request("$baseUrl/api/messages$query", token).get().build(),
+            if (full) historyClient else client,
         )
+    }
+
+    suspend fun controls(baseUrl: String, token: String): ControlsData =
+        callForData(request("$baseUrl/api/controls", token).get().build())
+
+    suspend fun setModel(baseUrl: String, token: String, model: String): CommandData {
+        val body = json.encodeToString(SetModelBody.serializer(), SetModelBody(model))
+        return callForData(post("$baseUrl/api/set-model", token, body))
+    }
+
+    suspend fun setMode(baseUrl: String, token: String, mode: String): CommandData {
+        val body = json.encodeToString(SetModeBody.serializer(), SetModeBody(mode))
+        return callForData(post("$baseUrl/api/set-mode", token, body))
+    }
+
+    suspend fun newChat(baseUrl: String, token: String): CommandData =
+        callForData(post("$baseUrl/api/new-chat", token, "{}"))
+
+    suspend fun screen(baseUrl: String, token: String): ScreenFrame =
+        callForData(
+            request("$baseUrl/api/screen", token).get().build(),
+            client.newBuilder().callTimeout(25, TimeUnit.SECONDS).build(),
+        )
+
+    suspend fun screenTap(baseUrl: String, token: String, x: Float, y: Float): CommandData {
+        val body = json.encodeToString(ScreenTapBody.serializer(), ScreenTapBody(x, y))
+        return callForData(post("$baseUrl/api/screen-tap", token, body))
+    }
+
+    /**
+     * Reads the optional public Gist mirror. It deliberately carries no token;
+     * the pairing secret stays only in the encrypted local store.
+     */
+    suspend fun gistPairing(rawUrl: String): GistPairing? {
+        if (!NetworkPolicy.isGistUrl(rawUrl)) return null
+        val (status, body) = execute(gistClient, Request.Builder().url(rawUrl).get().build())
+        if (status !in 200..299) return null
+        return runCatching { json.decodeFromString<GistPairing>(body) }.getOrNull()
     }
 
     suspend fun switchChat(baseUrl: String, token: String, key: String): CommandData {
@@ -136,8 +205,11 @@ class ApiClient {
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/json")
 
-    private suspend inline fun <reified T : Any> callForData(request: Request): T {
-        val (httpStatus, body) = execute(client, request)
+    private suspend inline fun <reified T : Any> callForData(
+        request: Request,
+        httpClient: OkHttpClient = client,
+    ): T {
+        val (httpStatus, body) = execute(httpClient, request)
         val envelope = try {
             json.decodeFromString<ApiEnvelope<T>>(body)
         } catch (error: Exception) {
