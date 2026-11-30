@@ -12,6 +12,8 @@ a hardened WebView. It is not a reimplementation of the desktop chat UI.
   healthy bridge.
 - Renders the complete desktop workspace with JavaScript, cookies, uploads,
   downloads, and WebSockets enabled.
+- Presents a standard Android Chrome user agent and repairs zero-height
+  WebView viewports with an explicit pixel-height fallback.
 - Enables third-party cookies for the proxied workspace and recreates the
   WebView after a renderer crash.
 - Shows the active route and connection state in a compact, collapsible status bar.
@@ -106,6 +108,8 @@ backend session; the phone never receives it.
 - External links are limited to `mailto`, `tel`, and `sms`; other schemes are
   ignored.
 - WebView debugging is disabled in the app build.
+- The WebView uses a standard Chrome user agent and a narrow viewport repair
+  script; the script does not read tokens or rewrite application messages.
 - Uploads use the system document picker. Downloads use Android
   `DownloadManager`; Android 10 and newer save to public Downloads, older
   releases use app-specific storage, without broad storage permission.
@@ -118,7 +122,8 @@ Chat content and files travel only to the bridge you paired with.
 
 Camera frames are decoded on-device for QR scanning and are never uploaded.
 
-See the repository [privacy policy](../PRIVACY_POLICY.md).
+See the repository [privacy policy](../PRIVACY_POLICY.md) and the
+[security policy](../SECURITY.md).
 
 ## Build through GitHub Actions
 
@@ -133,15 +138,18 @@ For a release, push a tag such as `v2.1.2`; the workflow runs unit tests, builds
 `deepai-desktop-bridge.zip`, and attaches all three files to the GitHub
 Release.
 
-Without tag signing secrets the AAB uses the debug signing config so CI can
-still produce an installable artifact. For Play publishing, add:
+Without tag signing secrets the AAB falls back to debug signing so CI can
+still produce a test artifact. It is not suitable for Play upload. For Play
+publishing, add:
 
 - `ANDROID_KEYSTORE_BASE64`
 - `ANDROID_KEYSTORE_PASSWORD`
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-Never commit a keystore or its passwords.
+Never commit a keystore or its passwords. Debug APKs from different CI runs
+can use different disposable keys, so a debug APK may not update an existing
+installation; see [Signing and verification](../docs/SIGNING.md).
 
 ## Source map
 
@@ -154,9 +162,18 @@ Never commit a keystore or its passwords.
 - `ui/pairing/` — QR scanner, manual entry, permissions, and privacy dialog.
 - `ui/workspace/WebWorkspaceScreen.kt` — WebView, upload/download, status,
   reconnect, and unpair.
+- `ui/workspace/WebViewCompatibility.kt` — Chrome user-agent normalization and
+  the viewport repair script.
 - `ui/AppViewModel.kt` and `ui/AppRoot.kt` — pairing state and routing.
 
 ## Troubleshooting
+
+**The workspace is black or empty.**
+
+Update the app and bridge to 2.1.2 or newer. Older WebView builds can collapse
+when CSS viewport units resolve to zero. If the problem remains, include the
+app version, Android version, device model, bridge version, and active route
+in a bug report; never include the pairing QR code or token.
 
 **The scanner says the code is not a pairing code.**
 

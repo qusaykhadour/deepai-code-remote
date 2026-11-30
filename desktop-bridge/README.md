@@ -6,6 +6,8 @@ The bridge listens on port `3774` and proxies the complete DeepAI Code web works
 
 The Android app connects to the bridge, scans one pairing QR, and opens the real workspace in a hardened WebView.
 
+Repository documentation: [architecture](../docs/ARCHITECTURE.md), [security](../SECURITY.md), [signing](../docs/SIGNING.md), and [troubleshooting](../docs/TROUBLESHOOTING.md).
+
 ## Requirements
 
 - Windows 10 or 11 for the included helpers; Node.js 18 or newer works on macOS and Linux too.
@@ -69,6 +71,12 @@ The QR contains JSON in this shape:
 In the Android app, scan the QR or paste the whole payload into the manual field.
 
 The app probes `/__bridge/health` on each candidate and opens the first reachable route.
+
+### WebView compatibility
+
+The bridge normalizes legacy Android WebView user agents before proxying them to the desktop. It removes the `; wv` product token and `Version/4.0` prefix, and removes contradictory `sec-ch-ua` client hints when normalization is required. Requests already using a regular Chrome identity pass through unchanged.
+
+The Android 2.1.2 client also sets a standard Chrome user agent directly. The bridge normalization is defense in depth for older clients.
 
 ### Browser pairing
 
@@ -215,6 +223,7 @@ Copy `.env.example` to `.env` to override defaults.
 - Hidden autostart suppresses the QR; the token is not written to its log.
 - The bridge does not provide a shell or arbitrary file system API; it only proxies the DeepAI Code server you already run.
 - Cloudflare Quick Tunnel URLs are unlisted but not secret; the bridge cookie still gates every request.
+- Never paste a QR code, token, private Gist raw URL, or backend cookie into an issue or log.
 
 ## Run at sign-in
 
@@ -285,3 +294,11 @@ URL; it retries setup every five minutes.
 - `lib/pages.js` - pairing and setup pages.
 - `lib/net.js` - environment, LAN, and Tailscale helpers.
 - `lib/log.js` - sanitized console logging.
+
+## Documentation
+
+- [Documentation index](../docs/README.md)
+- [Architecture](../docs/ARCHITECTURE.md)
+- [Signing and verification](../docs/SIGNING.md)
+- [Troubleshooting](../docs/TROUBLESHOOTING.md)
+- [Security policy](../SECURITY.md)

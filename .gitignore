@@ -8,6 +8,16 @@ desktop-bridge/.env.*.tmp
 desktop-bridge/.bridge-data/
 desktop-bridge/tmp-*
 
+# Generated release artifacts
+dist/
+deepai-desktop-bridge.zip
+desktop-bridge/deepai-desktop-bridge.zip
+.tmp-*
+
+# Signing material
+*.jks
+*.keystore
+
 # Logs and OS files
 *.log
 .DS_Store

@@ -1,0 +1,92 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses semantic versioning.
+
+## Unreleased
+
+### Added
+
+- Architecture, testing, signing, release, and troubleshooting guides.
+- Security policy, contribution guide, issue templates, and pull request template.
+- Release checksum generation in the tag workflow.
+
+### Changed
+
+- README and component docs aligned with the 2.1.2 release.
+- Signing certificate and artifact checksums documented for verification.
+
+## [2.1.2] - 2026-11-30
+
+### Fixed
+
+- Android workspace no longer collapses to a black panel when WebView reports `vh`, `dvh`, and `svh` as zero.
+- Workspace shell, root containers, chat pane, and composer receive explicit pixel heights that update on resize, rotation, visual-viewport changes, and DOM updates.
+- False `Connected` states after a page error and renderer crash recovery remain covered.
+
+### Changed
+
+- Android WebView presents a standard Android Chrome user agent instead of `; wv` with `Version/4.0`.
+- The bridge normalizes legacy WebView user agents and removes contradictory `sec-ch-ua` client hints.
+
+### Added
+
+- Unit tests for user-agent normalization and viewport repair markers.
+
+### Security
+
+- Pairing token, HttpOnly bridge cookie, and backend-cookie separation are unchanged from 2.1.1.
+- QR payloads remain secrets; optional Gist documents still contain routes only.
+
+## [2.1.1] - 2026-11-30
+
+### Fixed
+
+- Third-party cookies now survive the proxied desktop login flow.
+- A late `onPageFinished` can no longer overwrite a page error with a false `Connected` state.
+- A crashed WebView renderer is destroyed and recreated instead of leaving a black surface.
+
+### Added
+
+- Private-Gist route recovery after every saved route fails.
+- Automatic backend Network access enablement and exposure mode through local CDP.
+- Backend session revalidation and recreation from CDP.
+- Exact backend `Origin` and `Host` headers with cookie merging.
+- Stable Tailscale endpoint persistence by bridge port.
+
+## [2.1.0] - 2026-11-30
+
+### Added
+
+- Native Android WebView client for the complete desktop workspace.
+- Authenticated HTTP and WebSocket reverse proxy.
+- One-time token exchange for an HttpOnly HMAC bridge cookie.
+- Local, Tailscale, and Cloudflare Quick Tunnel routes in one QR payload.
+- Parallel route health checks, automatic reconnect, uploads, downloads, and unpair.
+- Android Keystore encryption for the pairing token.
+- Camera rationale, in-app privacy policy, and `targetSdk 35`.
+
+### Changed
+
+- Replaced the earlier control API with a proxy to the real workspace.
+
+## [2.0.0] - 2026-11-30
+
+### Added
+
+- Android client with full chat history, live tool cards, model controls, and optional live desktop screen.
+- Bridge history scan, model and permission controls, Tailscale detection, and optional private-Gist fallback.
+- Silent Windows autostart and debug-port launcher.
+
+## [1.0.0] - 2026-11-29
+
+### Added
+
+- Initial Android client and desktop bridge release.
+
+[2.1.2]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.1.2
+[2.1.1]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.1.1
+[2.1.0]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.1.0
+[2.0.0]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.0.0
+[1.0.0]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v1.0.0

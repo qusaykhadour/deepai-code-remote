@@ -1,0 +1,81 @@
+name: Bug report
+description: Report a reproducible problem with the Android app or desktop bridge.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Remove all tokens, pairing QR codes, cookies, private Gist URLs, and personal network details before submitting.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened, and what did you expect?
+      placeholder: A short description of the problem and the expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the smallest reliable sequence.
+      placeholder: |
+        1. Start the bridge with ...
+        2. Pair the phone with ...
+        3. Open ...
+        4. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Android app version
+      description: The version shown in the app or the release asset name.
+      placeholder: 2.1.2
+    validations:
+      required: true
+  - type: input
+    id: bridge-version
+    attributes:
+      label: Bridge version
+      description: Shown by the bridge health response or release ZIP.
+      placeholder: 2.1.2
+    validations:
+      required: true
+  - type: dropdown
+    id: route
+    attributes:
+      label: Active route
+      options:
+        - Local Wi-Fi
+        - Tailscale
+        - Cloud Tunnel
+        - Not connected
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device and OS
+      description: Phone model and Android version. Do not include a serial number.
+      placeholder: Pixel 8, Android 16
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted logs or errors
+      description: Paste only the relevant lines after removing secrets and private addresses.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety check
+      options:
+        - label: I removed tokens, pairing links, cookies, private Gist URLs, and personal network details.
+          required: true
+        - label: This is not a security vulnerability report.
+          required: true

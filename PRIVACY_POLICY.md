@@ -79,8 +79,8 @@ uploaded or stored by this app.
 ## Files and downloads
 
 Uploads use the Android system file picker and are sent only after you choose a
-file. Downloads are handed to the Android DownloadManager. Android 10 and newer save
-them to the public Downloads collection; older releases use app-specific
+file. Downloads are handed to the Android DownloadManager. Android 10 and newer
+save them to the public Downloads collection; older releases use app-specific
 storage. The app does not request broad storage access.
 
 ## Permissions

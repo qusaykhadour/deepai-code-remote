@@ -1,0 +1,111 @@
+# Testing
+
+Android builds and unit tests are authoritative on GitHub Actions. A local Gradle run is not required for a release and should not be treated as a substitute for the tagged CI run.
+
+## Automated coverage
+
+**Android unit tests**
+
+- `android-app/app/src/test/java/com/deepai/remote/data/PairingPayloadTest.kt` - pairing JSON, deep links, URL validation, and protocol handling.
+- `android-app/app/src/test/java/com/deepai/remote/ui/workspace/WebViewCompatibilityTest.kt` - Chrome user-agent normalization, Android version sanitization, and viewport repair markers.
+
+Run by the workflow with:
+
+```bash
+./gradlew testDebugUnitTest --no-daemon --stacktrace
+```
+
+**Artifact build**
+
+```bash
+./gradlew assembleDebug bundleRelease --no-daemon --stacktrace
+```
+
+**Bridge syntax checks**
+
+Every Node.js entry point should parse before a release:
+
+```bash
+node --check desktop-bridge/server.js
+node --check desktop-bridge/lib/backend-auth.js
+node --check desktop-bridge/lib/proxy.js
+node --check desktop-bridge/lib/gist.js
+node --check desktop-bridge/lib/endpoints.js
+node --check desktop-bridge/lib/tunnel.js
+node --check desktop-bridge/lib/pages.js
+node --check desktop-bridge/lib/net.js
+node --check desktop-bridge/lib/log.js
+```
+
+The bridge has no committed automated integration suite. HTTP and WebSocket proxy behavior is exercised with a local backend during release verification.
+
+## GitHub Actions
+
+The workflow is [`.github/workflows/android-release.yml`](../.github/workflows/android-release.yml).
+
+On every push to `main`, every `v*` tag, and manual dispatch it:
+
+1. checks out the repository and installs JDK 17;
+2. restores the release keystore when the signing secrets exist;
+3. runs Android unit tests;
+4. builds the debug APK and release AAB;
+5. builds `deepai-desktop-bridge.zip`;
+6. uploads three workflow artifacts;
+7. on a tag, generates `SHA256SUMS` and publishes the GitHub Release.
+
+A tag build is the release gate. Do not publish artifacts from an untagged, failed, or locally assembled build.
+
+## Live verification for 2.1.2
+
+The zero-height bug was reproduced through Chrome DevTools Protocol on a physical Android device before the fix:
+
+- `window.innerHeight` was `705`.
+- `100vh`, `100dvh`, `100svh`, and `100lvh` each resolved to `0`.
+- `html`, `body`, `#root`, the `h-dvh` shell, and `main` had a height of `0`.
+
+After applying the pixel-height repair:
+
+- `html`, `body`, `#root`, the workspace shell, and `main` were `705`.
+- The chat pane was `647`.
+- The workspace showed chat history, the composer, and sidebar controls instead of a black panel.
+
+The WebSocket trace showed a `101` handshake and bidirectional RPC frames through the Cloudflare tunnel. The sponsored card endpoint returned `401`; that request is separate from chat layout and WebSocket health.
+
+These values are evidence for this release, not a substitute for the unit tests or the tagged CI run.
+
+## Manual test matrix
+
+Run these before a feature release when the relevant device or network is available:
+
+| Area | Check |
+| --- | --- |
+| Fresh install | Install the APK, pair from QR, and load the workspace. |
+| Manual pairing | Paste a valid payload and open the workspace without a camera. |
+| LAN | Pair and reconnect with the phone and computer on the same Wi-Fi. |
+| Tailscale | Disable Wi-Fi, use the tailnet address, and send a chat message. |
+| Cloud tunnel | Use the HTTPS route and confirm the status is not HTTP. |
+| Viewport | Rotate the phone, open and close the keyboard, and confirm the composer stays visible. |
+| WebSocket | Send a message, receive a streamed response, and reconnect after backgrounding the app. |
+| Upload | Choose a file through the system picker and confirm it reaches the workspace. |
+| Download | Download a normal file and confirm it appears in Android Downloads. |
+| Failure | Stop the bridge, reopen the app, and confirm it does not show a false Connected state. |
+| Recovery | Change the tunnel URL with Gist recovery configured and reopen the workspace. |
+| Unpair | Confirm endpoints, token, cookies, and workspace data are cleared. |
+
+## Known gaps
+
+- No Android instrumentation or screenshot-diff suite is committed.
+- No automated bridge test server is committed; proxy integration remains manual.
+- The debug APK is signed with a CI debug key and is not a stable update channel.
+- Google Play submission checks and Play App Signing are external to this workflow.
+
+## Release checklist
+
+- [ ] Version bumped in Gradle, bridge `package.json`, `server.js`, and docs.
+- [ ] Release notes describe user-visible changes and known limitations.
+- [ ] Unit tests and both Android artifacts pass in GitHub Actions.
+- [ ] Bridge syntax checks pass.
+- [ ] Tagged workflow publishes exactly three artifacts and `SHA256SUMS`.
+- [ ] Certificate and checksums match [SIGNING.md](SIGNING.md).
+- [ ] Privacy policy and security policy links resolve.
+- [ ] `origin` is clean and no temporary files, secrets, or local keystores are committed.

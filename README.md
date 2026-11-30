@@ -1,90 +1,77 @@
 <div align="center">
 
+<img src="android-app/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="96" alt="DeepAI Code Remote launcher icon">
+
 <h1>DeepAI Code Remote</h1>
 
-<p><strong>The full DeepAI Code workspace, on your phone.</strong></p>
+<p><strong>Your DeepAI Code workspace. On your phone. Through a bridge you control.</strong></p>
 
-<p>A self-hosted Android client and secure reverse-proxy bridge for the DeepAI Code desktop server.</p>
+<p>A self-hosted Android client and authenticated HTTP/WebSocket bridge for the DeepAI Code desktop server.</p>
 
-<a href="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml">
-  <img src="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml/badge.svg" alt="Cloud build status">
-</a>
-<a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest">
-  <img src="https://img.shields.io/github/v/release/qusaykhadour/deepai-code-remote" alt="Latest release">
-</a>
-<a href="https://github.com/qusaykhadour/deepai-code-remote/blob/main/LICENSE">
-  <img src="https://img.shields.io/github/license/qusaykhadour/deepai-code-remote" alt="License">
-</a>
+<p>
+  <a href="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml"><img src="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml/badge.svg?branch=main" alt="Build status"></a>
+  <a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest"><img src="https://img.shields.io/github/v/release/qusaykhadour/deepai-code-remote?style=flat-square" alt="Latest release"></a>
+  <a href="https://github.com/qusaykhadour/deepai-code-remote/blob/main/LICENSE"><img src="https://img.shields.io/github/license/qusaykhadour/deepai-code-remote?style=flat-square" alt="MIT License"></a>
+</p>
 
-<a href="https://kotlinlang.org/"><img src="https://img.shields.io/badge/Kotlin-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin"></a>
-<a href="https://developer.android.com/jetpack/compose"><img src="https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=flat-square" alt="Jetpack Compose"></a>
-<a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js"></a>
-<a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/"><img src="https://img.shields.io/badge/Cloudflare-Tunnel-F38020?style=flat-square&logo=cloudflare&logoColor=white" alt="Cloudflare Tunnel"></a>
+<p>
+  <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0 or newer"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-18%2B-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 18 or newer"></a>
+  <a href="SECURITY.md"><img src="https://img.shields.io/badge/security-policy-2ea44f?style=flat-square" alt="Security policy"></a>
+  <a href="docs/SIGNING.md"><img src="https://img.shields.io/badge/AAB-signed%20release-0ea5e9?style=flat-square" alt="Signed release bundle"></a>
+</p>
+
+<p><a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="docs/ARCHITECTURE.md">Architecture</a> &nbsp;·&nbsp; <a href="docs/SIGNING.md">Signing</a> &nbsp;·&nbsp; <a href="SECURITY.md">Security</a> &nbsp;·&nbsp; <a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest">Releases</a></p>
 
 </div>
 
 ---
 
-## Overview
+> **Current release: v2.1.2.** Fixes the zero-height WebView black workspace, presents a standard Android Chrome identity, and documents the release certificate and checksums. Read the [release notes](RELEASE_NOTES.md).
 
-DeepAI Code Remote turns the official DeepAI Code web workspace into a native Android experience.
+## Why this exists
 
-The desktop bridge is a small reverse proxy that sits in front of the local DeepAI Code server at `http://127.0.0.1:3773`.
+DeepAI Code is desktop software. A phone browser is a poor remote control for a workspace built around resizable panes, tool cards, terminals, uploads, and a persistent WebSocket.
 
-It forwards HTTP and WebSocket traffic, adds bridge authentication, and can expose the same server over LAN, Tailscale, or a Cloudflare Quick Tunnel.
+DeepAI Code Remote keeps the real workspace and adds the missing mobile shell:
 
-The Android app scans one QR code, stores the pairing secret in Android Keystore, then opens the complete workspace in a hardened WebView.
+- **One private path** from the phone to the desktop, over LAN, Tailscale, or a Cloudflare Quick Tunnel.
+- **No central relay or account**; the bridge forwards to the server already running on your computer.
+- **The desktop session stays on the desktop**; the phone gets only a scoped bridge session.
+- **A native Android shell** with QR pairing, route health checks, uploads, downloads, and unpair.
 
-There is no account, no project relay, no analytics, and no copy of your chat on the phone.
+## How it works
 
-## v2.1.2
+![Architecture diagram](docs/assets/architecture.svg)
 
-### Android
+The bridge sits in front of `http://127.0.0.1:3773` and authenticates every proxied HTTP request and WebSocket upgrade.
 
-- Full native WebView workspace with desktop layout and dark theme.
+The phone probes each saved route and opens the first healthy one. A failed route is skipped instead of blocking the workspace.
+
+The WebView opens `/__bridge/connect#<token>`. The token stays in the URL fragment, is read only by the bridge connect page to exchange it for an HttpOnly cookie, and is never handed to the proxied workspace page.
+
+Read the [architecture guide](docs/ARCHITECTURE.md) for the full pairing, routing, trust-boundary, and WebView compatibility flow.
+
+## What you get
+
+**Android app**
+
+- Full desktop workspace in a hardened WebView, with WebSocket streaming and third-party cookies.
 - Standard Android Chrome user agent instead of the WebView `wv` identity.
-- Pixel-height viewport fallback when a WebView reports every CSS `vh`/`dvh`
-  unit as zero and collapses the workspace to a black panel.
-- WebSocket support, file uploads, downloads, and normal in-app navigation.
-- Third-party cookies enabled so the proxied workspace keeps its session.
-- Collapsible top bar, renderer-crash recovery, and protection against false
-  `Connected` states after a page error.
-- Connection status bar with `Local Wi-Fi`, `Tailscale VPN`, and `Cloud Tunnel` modes.
-- Smart endpoint fallback with health checks and automatic reconnect after network or tunnel changes.
-- Optional private-Gist recovery when every saved route fails.
-- Unified QR pairing with encrypted token storage and a manual pairing-link fallback.
-- Official DeepAI Code launcher icon and adaptive icon.
-- `targetSdk 35`, camera rationale, in-app privacy policy, and no tracking SDK.
+- Pixel-height viewport fallback for WebView builds that report `vh`, `dvh`, and `svh` as zero.
+- Collapsible top bar, renderer-crash recovery, and protection against false `Connected` states.
+- Local Wi-Fi, Tailscale, and Cloud Tunnel routes with health checks and automatic reconnect.
+- QR pairing, manual pairing-link fallback, encrypted token storage, and complete unpair.
+- No analytics, advertising, crash-reporting SDK, or separate chat database.
 
-### Desktop bridge
+**Desktop bridge**
 
 - Authenticated HTTP and WebSocket reverse proxy for the real DeepAI Code server.
-- Legacy WebView user agents are normalized before they reach the backend.
-- Exact backend `Origin` and `Host` headers, with cookies forwarded both ways.
-- One-time browser pairing, HttpOnly bridge session, and rate-limited token checks.
-- Local, Tailscale, and Cloudflare Quick Tunnel addresses in a single QR payload.
-- Stable Tailscale address kept in `.bridge-data/endpoints.json` across restarts.
-- Optional private Gist that publishes fresh routes without scanning a new QR.
-- Automatic backend session discovery and Network access enablement over local CDP.
-- Hidden Windows autostart, log file, and one-command `start.bat`.
-
-## Architecture
-
-```mermaid
-flowchart LR
-    Phone["Android app<br/>Compose + WebView"] -->|"HTTP / WebSocket"| Bridge["Bridge<br/>Node.js reverse proxy"]
-    Bridge -->|"HTTP / WebSocket"| Backend["DeepAI Code server<br/>127.0.0.1:3773"]
-    Bridge -.->|"optional"| Tunnel["Cloudflare Quick Tunnel"]
-    Tunnel -.-> Phone
-    Bridge -.->|"optional"| Tailscale["Tailscale VPN"]
-    Tailscale -.-> Phone
-```
-
-The phone tries the local address first, then Tailscale, then the cloud tunnel.
-
-Each candidate is checked against `/__bridge/health`; a failed route is skipped instead of blocking the workspace.
-
-The WebView and the WebSocket share the same bridge session cookie, so the live workspace reconnects without exposing the pairing token to JavaScript.
+- One-time browser pairing, HttpOnly HMAC session, and rate-limited token checks.
+- Exact backend `Origin` and `Host` headers with cookie merging.
+- Optional Cloudflare Quick Tunnel, Tailscale detection, and private-Gist route recovery.
+- Stable Tailscale endpoint persistence and sanitized logs.
+- Portable Windows launcher, hidden autostart, and one-command start.
 
 ## Quick start
 
@@ -93,8 +80,9 @@ The WebView and the WebSocket share the same bridge session cookie, so the live 
 Open the [latest release](https://github.com/qusaykhadour/deepai-code-remote/releases/latest):
 
 - `app-debug.apk` installs directly on Android 8.0 or newer.
-- `app-release.aab` is for Google Play Console.
+- `app-release.aab` is a Google Play bundle, not a sideloadable APK.
 - `deepai-desktop-bridge.zip` is the portable Windows bridge.
+- `SHA256SUMS` verifies the three release assets.
 
 ### 2. Start the bridge
 
@@ -104,9 +92,9 @@ Open the [latest release](https://github.com/qusaykhadour/deepai-code-remote/rel
 4. Double-click `start.bat`.
 5. Allow Node.js on private networks if Windows Firewall asks.
 
-The script installs dependencies, opens DeepAI Code with the debug port when needed, starts the bridge on port `3774`, and prints one QR code.
+The launcher installs dependencies, opens DeepAI Code with the debug port when needed, starts the bridge on port `3774`, and prints one QR code.
 
-On macOS or Linux, run `npm install` then `node server.js` in `desktop-bridge`.
+On macOS or Linux, run `npm install` and then `node server.js` in `desktop-bridge`.
 
 ### 3. Pair the phone
 
@@ -118,30 +106,25 @@ On macOS or Linux, run `npm install` then `node server.js` in `desktop-bridge`.
 
 ### 4. Use the workspace
 
-The Android app mirrors the DeepAI Code web workspace: projects, chats, diffs, terminals, uploads, and settings.
+The app mirrors the DeepAI Code web workspace: projects, chats, diffs, terminals, uploads, and settings.
 
-Use the top bar to retry the connection, view the active mode, or unpair.
+Use the top bar to retry the connection, view the active mode, or unpair. Android back navigation follows the WebView history before leaving the workspace.
 
-Android back navigation follows the WebView history before leaving the workspace.
-
-## Bridge modes
+## Routes and recovery
 
 **Local Wi-Fi** is the fastest path. The phone and computer must be on the same network.
 
 **Tailscale VPN** works from anywhere when both devices are in the same tailnet.
 
-**Cloud Tunnel** uses a Cloudflare Quick Tunnel over HTTPS and WSS. The URL is unlisted but not secret, so the bridge session still protects every request.
+**Cloud Tunnel** uses a Cloudflare Quick Tunnel over HTTPS and WSS. The URL is unlisted but not secret; the bridge session still protects every request.
 
-The QR payload contains `localUrl`, `tailscaleUrl`, `publicUrl`, an optional
-`gistRawUrl`, and the bridge token.
+The QR payload contains `localUrl`, `tailscaleUrl`, `publicUrl`, an optional `gistRawUrl`, and the bridge token. The token is never added to a URL query string.
 
-The token is never added to a URL query string. The connect page receives it in the URL fragment, then exchanges it for an HttpOnly session cookie.
+If every saved route fails and `gistRawUrl` is present, the app fetches the private recovery document, validates the GitHub host, merges the fresh routes, and retries. The Gist contains routes only, never the bridge token.
 
 ## Configuration
 
 Copy `desktop-bridge/.env.example` to `.env` only when you need overrides.
-
-Common settings:
 
 - `PORT` - bridge port, default `3774`.
 - `BACKEND_URL` - local DeepAI Code server, default `http://127.0.0.1:3773`.
@@ -149,9 +132,8 @@ Common settings:
 - `ENABLE_TUNNEL` - set `false` for LAN and Tailscale only.
 - `SECRET_TOKEN` - generated automatically; set it only for a stable token.
 - `LAN_HOST` or `TAILSCALE_URL` - optional address overrides.
-- `GIST_ID` and `GIST_TOKEN` - optional private-Gist endpoint recovery.
+- `GIST_ID` and `GIST_TOKEN` - optional private-Gist route recovery.
 - `GIST_FILENAME` - recovery document name, default `deepai-remote.json`.
-- `GIST_RAW_URL` - optional raw URL override for an existing private Gist.
 
 See the [bridge guide](desktop-bridge/README.md) for the complete reference.
 
@@ -165,17 +147,22 @@ install-autostart.bat
 
 This creates a silent bridge startup shortcut and a desktop shortcut that opens DeepAI Code with the debug port.
 
-Output goes to `logs/bridge.log`. The hidden launcher suppresses the QR so the
-token is not written to the log. To pair, open
-`http://127.0.0.1:3774/__bridge/pairing` on the same computer and scan it.
+Output goes to `logs/bridge.log`. The hidden launcher suppresses the QR so the token is not written to the log. To pair, open `http://127.0.0.1:3774/__bridge/pairing` on the same computer and scan it.
 
 Remove both shortcuts with `uninstall-autostart.bat`.
 
-For unattended use, keep the computer awake, keep DeepAI Code signed in, and prefer Tailscale for a stable private address.
+## Release integrity
 
-Quick Tunnel URLs change when the tunnel restarts. The bridge refreshes its QR
-and, when configured, its private Gist automatically. The app fetches that Gist
-only after every saved route fails, then saves the new route.
+Every tagged release publishes the APK, AAB, bridge ZIP, and `SHA256SUMS`.
+
+The v2.1.2 AAB is signed with the project release key:
+
+```text
+CN=Qusay Khadour, OU=Development, O=Qusay Khadour, L=Damascus, ST=Damascus, C=SY
+SHA-256 83:83:FD:F1:57:19:EA:F4:8B:E3:97:6B:5C:F7:2D:E1:DA:EB:CD:79:6B:36:6A:73:09:B5:E2:19:8E:64:74:A5
+```
+
+The debug APK uses a disposable CI debug key and is not a stable production update channel. Read [Signing and verification](docs/SIGNING.md) for the full certificate, checksums, Play App Signing notes, and verification commands.
 
 ## Security and privacy
 
@@ -184,32 +171,35 @@ only after every saved route fails, then saves the new route.
 - Backend session cookies are held by the bridge and are never sent to the phone.
 - Plain HTTP is used only on LAN and Tailscale; public access goes through HTTPS and WSS.
 - The pairing token is encrypted with a non-exportable Android Keystore key.
-- The optional Gist contains only route URLs and never the bridge token;
-  its raw URL is a secret capability stored locally.
+- The optional Gist contains only route URLs; its raw URL is a secret capability.
 - No analytics, advertising, crash reporting, or chat database on the phone.
 - Camera frames are decoded on-device with ML Kit and are never uploaded.
 
-Read the [public Privacy Policy](https://gist.github.com/qusaykhadour/0361cf29cc20126873fd1e52d90e775b). The source copy is in `PRIVACY_POLICY.md`.
+Read the [security policy](SECURITY.md) and the [public Privacy Policy](https://gist.github.com/qusaykhadour/0361cf29cc20126873fd1e52d90e775b). The source privacy copy is in `PRIVACY_POLICY.md`.
 
-## Build and release
+This project does not claim an external audit or a security certification. The signing certificate is an identity, not a certification.
 
-Android artifacts are built only on GitHub Actions; the project never requires a local Gradle run.
+## Compatibility
 
-Pushing a `v*` tag runs the release workflow and publishes `app-debug.apk`, `app-release.aab`, and `deepai-desktop-bridge.zip`.
+- Android 8.0 (API 26) or newer; `targetSdk 35`, `compileSdk 36`.
+- Node.js 18 or newer.
+- Windows 10 or 11 for the included helper scripts; macOS and Linux can run the bridge manually.
+- DeepAI Code desktop, signed in, with the bridge able to reach `127.0.0.1:3773`.
 
-Local bridge checks:
+## Documentation
 
-```bash
-node --check desktop-bridge/server.js
-node --check desktop-bridge/lib/backend-auth.js
-node --check desktop-bridge/lib/proxy.js
-node --check desktop-bridge/lib/gist.js
-node --check desktop-bridge/lib/endpoints.js
-node --check desktop-bridge/lib/tunnel.js
-node --check desktop-bridge/lib/pages.js
-node --check desktop-bridge/lib/net.js
-node --check desktop-bridge/lib/log.js
-```
+- [Documentation index](docs/README.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Signing and verification](docs/SIGNING.md)
+- [Testing](docs/TESTING.md)
+- [Release process](docs/RELEASE_PROCESS.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Bridge guide](desktop-bridge/README.md)
+- [Android guide](android-app/README.md)
+- [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+- [Release notes](RELEASE_NOTES.md)
+- [Privacy policy](PRIVACY_POLICY.md)
 
 ## Repository layout
 
@@ -217,23 +207,27 @@ node --check desktop-bridge/lib/log.js
 .
 ├── android-app/               Kotlin + Jetpack Compose + WebView client
 ├── desktop-bridge/            Node.js reverse proxy, tunnel, Windows helpers
+├── docs/                      architecture, signing, testing, release, recovery
 ├── .github/workflows/         Android CI and tagged release workflow
 ├── PRIVACY_POLICY.md          Android privacy policy
-└── RELEASE_NOTES.md           release notes
+├── SECURITY.md                vulnerability reporting and security posture
+├── CHANGELOG.md               release history
+└── RELEASE_NOTES.md           current release notes
 ```
 
-## Documentation
+## Build and release
 
-- [Desktop bridge guide](desktop-bridge/README.md)
-- [Android guide](android-app/README.md)
-- [Public privacy policy](https://gist.github.com/qusaykhadour/0361cf29cc20126873fd1e52d90e775b)
-- [Release notes](RELEASE_NOTES.md)
+Android artifacts are built only on GitHub Actions; the project never requires a local Gradle run.
+
+Pushing a `v*` tag runs the [release workflow](.github/workflows/android-release.yml), runs the unit tests, builds `app-debug.apk` and `app-release.aab`, creates `deepai-desktop-bridge.zip`, generates `SHA256SUMS`, and publishes the GitHub Release.
+
+Local bridge checks are listed in [Testing](docs/TESTING.md).
 
 ## Contributing
 
-Keep changes focused and document user-visible behavior.
+Keep changes focused and document user-visible behavior. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-Never commit `.env`, tokens, private pairing links, tunnel URLs, LAN addresses, signing keys, or keystore files.
+Never commit `.env`, tokens, pairing links, private Gist URLs, tunnel URLs, LAN addresses, signing keys, or keystore files.
 
 ## License
 

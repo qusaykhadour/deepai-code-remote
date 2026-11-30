@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" role="img" aria-labelledby="title desc">
+  <title id="title">DeepAI Code Remote architecture</title>
+  <desc>An Android client connects through a self-hosted Node.js bridge to the local DeepAI Code desktop server over LAN, Tailscale, or a Cloudflare Quick Tunnel.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080d19"/>
+      <stop offset="0.6" stop-color="#0b1426"/>
+      <stop offset="1" stop-color="#101b31"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12213a"/>
+      <stop offset="1" stop-color="#0d172a"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8"/>
+    </marker>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="680" rx="28" fill="url(#bg)"/>
+  <circle cx="1090" cy="80" r="170" fill="#0ea5e9" opacity="0.10" filter="url(#soft)"/>
+  <circle cx="120" cy="620" r="190" fill="#10b981" opacity="0.08" filter="url(#soft)"/>
+  <rect x="1" y="1" width="1198" height="678" rx="27" fill="none" stroke="#22314d"/>
+  <text x="64" y="64" fill="#7dd3fc" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="700" letter-spacing="3">DEEPAI CODE REMOTE</text>
+  <text x="64" y="116" fill="#f8fafc" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="38" font-weight="700">Your workspace, one private hop away.</text>
+  <text x="64" y="150" fill="#94a3b8" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="18">Pair once. Reach the same desktop workspace over LAN, Tailscale, or Cloudflare.</text>
+  <rect x="60" y="180" width="320" height="250" rx="18" fill="url(#card)" stroke="#24405f"/>
+  <rect x="60" y="180" width="320" height="4" rx="2" fill="url(#accent)"/>
+  <circle cx="96" cy="224" r="16" fill="#0ea5e9" opacity="0.15"/>
+  <rect x="89" y="217" width="14" height="20" rx="3" fill="none" stroke="#7dd3fc" stroke-width="2"/>
+  <circle cx="96" cy="233" r="1.6" fill="#7dd3fc"/>
+  <text x="126" y="230" fill="#f8fafc" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="21" font-weight="700">Android client</text>
+  <text x="92" y="272" fill="#7dd3fc" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600">COMPOSE + HARDENED WEBVIEW</text>
+  <text x="92" y="310" fill="#cbd5e1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="16">• QR code or manual pairing</text>
+  <text x="92" y="342" fill="#cbd5e1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="16">• Parallel route health checks</text>
+  <text x="92" y="374" fill="#cbd5e1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="16">• Keystore-encrypted token</text>
+  <text x="92" y="406" fill="#64748b" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14">Android 8.0 or newer</text>
+  <rect x="440" y="180" width="320" height="250" rx="18" fill="url(#card)" stroke="#24405f"/>
+  <rect x="440" y="180" width="320" height="4" rx="2" fill="url(#accent)"/>
+  <circle cx="476" cy="224" r="16" fill="#10b981" opacity="0.15"/>
+  <path d="M468 232 h16 M470 221 h12 M472 221 v11 M480 221 v11" fill="none" stroke="#6ee7b7" stroke-width="2" stroke-linecap="round"/>
+  <text x="506" y="230" fill="#f8fafc" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="21" font-weight="700">Desktop bridge</text>
+  <text x="472" y="272" fill="#6ee7b7" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600">NODE.JS 18+ · HTTP + WEBSOCKET</text>
+  <text x="472" y="310" fill="#cbd5e1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="16">• HMAC session cookie</text>
+  <text x="472" y="342" fill="#cbd5e1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="16">• Backend session stays here</text>
+  <text x="472" y="374" fill="#cbd5e1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="16">• Optional Gist route refresh</text>
+  <text x="472" y="406" fill="#64748b" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14">No central relay</text>
+  <rect x="820" y="180" width="320" height="250" rx="18" fill="url(#card)" stroke="#24405f"/>
+  <rect x="820" y="180" width="320" height="4" rx="2" fill="url(#accent)"/>
+  <circle cx="856" cy="224" r="16" fill="#f59e0b" opacity="0.15"/>
+  <rect x="849" y="217" width="14" height="18" rx="2" fill="none" stroke="#fcd34d" stroke-width="2"/>
+  <path d="M852 217 v-3 a4 4 0 0 1 8 0 v3" fill="none" stroke="#fcd34d" stroke-width="2"/>
+  <text x="886" y="230" fill="#f8fafc" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="21" font-weight="700">DeepAI Code</text>
+  <text x="852" y="272" fill="#fcd34d" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600">127.0.0.1:3773</text>
+  <text x="852" y="310" fill="#cbd5e1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="16">• Existing desktop session</text>
+  <text x="852" y="342" fill="#cbd5e1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="16">• Your projects and chats</text>
+  <text x="852" y="374" fill="#cbd5e1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="16">• Data stays on your machine</text>
+  <text x="852" y="406" fill="#64748b" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14">Loopback only</text>
+  <line x1="384" y1="305" x2="432" y2="305" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="372" y="288" fill="#7dd3fc" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="12">HTTPS / WSS</text>
+  <line x1="764" y1="305" x2="812" y2="305" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="770" y="288" fill="#7dd3fc" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="12">loopback</text>
+  <rect x="60" y="472" width="1080" height="92" rx="18" fill="#0d172a" stroke="#22314d"/>
+  <text x="84" y="502" fill="#64748b" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="700" letter-spacing="2">TRANSPORT</text>
+  <rect x="84" y="516" width="310" height="34" rx="9" fill="#10243a" stroke="#1e4d6b"/>
+  <text x="100" y="538" fill="#bae6fd" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600">LAN Wi-Fi</text>
+  <text x="178" y="538" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13">http://&lt;private-ip&gt;:3774</text>
+  <rect x="412" y="516" width="310" height="34" rx="9" fill="#10243a" stroke="#1e4d6b"/>
+  <text x="428" y="538" fill="#bae6fd" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600">Tailscale</text>
+  <text x="512" y="538" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13">http://100.x.y.z:3774</text>
+  <rect x="740" y="516" width="376" height="34" rx="9" fill="#10243a" stroke="#1e4d6b"/>
+  <text x="756" y="538" fill="#bae6fd" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600">Cloudflare</text>
+  <text x="842" y="538" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13">https://&lt;name&gt;.trycloudflare.com</text>
+  <rect x="60" y="594" width="1080" height="52" rx="14" fill="#0a2a22" stroke="#155e4b"/>
+  <text x="84" y="626" fill="#6ee7b7" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5">SECURITY BOUNDARY</text>
+  <text x="270" y="626" fill="#a7f3d0" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="14">Token in URL fragment  ·  HttpOnly bridge cookie  ·  Backend cookies never leave the desktop</text>
+</svg>
