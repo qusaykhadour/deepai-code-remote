@@ -41,7 +41,7 @@ SHA-256 83:83:FD:F1:57:19:EA:F4:8B:E3:97:6B:5C:F7:2D:E1:DA:EB:CD:79:6B:36:6A:73:
 
 The debug APK uses a disposable CI debug key. Its certificate is not a stable update identity and is not suitable for production distribution.
 
-See [Signing and verification](docs/SIGNING.md) for checksums, commands, and Play App Signing details.
+See [Signing and verification](https://github.com/qusaykhadour/deepai-code-remote/blob/main/docs/SIGNING.md) for checksums, commands, and Play App Signing details.
 
 ## Verification
 
@@ -84,8 +84,8 @@ The public policy is at <https://gist.github.com/qusaykhadour/0361cf29cc20126873
 
 ## Documentation
 
-- [Documentation index](docs/README.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Signing and verification](docs/SIGNING.md)
-- [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Changelog](CHANGELOG.md)
+- [Documentation index](https://github.com/qusaykhadour/deepai-code-remote/blob/main/docs/README.md)
+- [Architecture](https://github.com/qusaykhadour/deepai-code-remote/blob/main/docs/ARCHITECTURE.md)
+- [Signing and verification](https://github.com/qusaykhadour/deepai-code-remote/blob/main/docs/SIGNING.md)
+- [Troubleshooting](https://github.com/qusaykhadour/deepai-code-remote/blob/main/docs/TROUBLESHOOTING.md)
+- [Changelog](https://github.com/qusaykhadour/deepai-code-remote/blob/main/CHANGELOG.md)
