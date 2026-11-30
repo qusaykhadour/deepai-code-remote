@@ -53,7 +53,8 @@ the phone.
 
 If endpoint recovery is configured, the app fetches a private Gist from
 GitHub. That request contains no bridge token, but GitHub receives the request
-and its network metadata. The Gist contains only route URLs.
+and its network metadata. The Gist contains only route addresses and format
+metadata.
 
 ## Camera
 
