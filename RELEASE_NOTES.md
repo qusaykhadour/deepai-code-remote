@@ -45,7 +45,7 @@ See [Signing and verification](https://github.com/qusaykhadour/deepai-code-remot
 ## Verification
 
 - A CDP audit at `360x800` measured a `306x218` model popup, a `315x379` details panel, a `315px` thread menu, a `316x48` composer surface, and a `302x84` context strip; all stayed inside the viewport.
-- A CDP audit at `800x360` measured a `224x329` sidebar, a `466x61` composer surface, a `456x26` context strip, and a `768x278` details panel; the sidebar lists scroll and the composer stays compact.
+- A CDP audit at `800x360` measured a `224x360` sidebar with a `208x218` scroll viewport and `648px` of chat rows, a `466x61` composer surface, a `456x26` context strip, and a `768x278` details panel; the sidebar lists scroll and the composer stays compact.
 - The direction repair applied `dir="auto"` to conversation blocks and left the tab strip and titlebar LTR.
 - The sidebar switched the active conversation end to end, and the model picker and details panel opened from their real controls.
 - Bridge modules pass `node --check`; Android unit tests and both app artifacts are built by GitHub Actions with no local Gradle run.
