@@ -15,11 +15,13 @@ Security fixes are released on `main` and in a new patch tag. A previously publi
 
 Do not open a public issue for a vulnerability.
 
-Use GitHub private vulnerability reporting:
+Open the repository Security tab:
 
-https://github.com/qusaykhadour/deepai-code-remote/security/advisories/new
+https://github.com/qusaykhadour/deepai-code-remote/security
 
-If that link is unavailable, contact the maintainer through the GitHub profile and ask for a private channel. Do not send tokens, pairing QR codes, cookies, keystore files, or private Gist URLs in the first message.
+If GitHub shows **Report a vulnerability**, use that private form. If private reporting is unavailable, contact the maintainer through the GitHub profile and ask for a private channel. Do not post details publicly.
+
+Do not send tokens, pairing QR codes, cookies, keystore files, or private Gist URLs in the first message.
 
 Please include:
 

@@ -135,8 +135,8 @@ The workflow is `.github/workflows/android-release.yml`. It runs on pushes to
 
 For a release, push a tag such as `v2.1.2`; the workflow runs unit tests, builds
 `app-debug.apk` and `app-release.aab`, creates
-`deepai-desktop-bridge.zip`, and attaches all three files to the GitHub
-Release.
+`deepai-desktop-bridge.zip`, generates `SHA256SUMS`, and attaches those assets
+to the GitHub Release.
 
 Without tag signing secrets the AAB falls back to debug signing so CI can
 still produce a test artifact. It is not suitable for Play upload. For Play

@@ -1,7 +1,7 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/qusaykhadour/deepai-code-remote/security/advisories/new
+    url: https://github.com/qusaykhadour/deepai-code-remote/security
     about: Report a vulnerability privately. Do not open a public issue.
   - name: Setup and troubleshooting
     url: https://github.com/qusaykhadour/deepai-code-remote/blob/main/docs/TROUBLESHOOTING.md
