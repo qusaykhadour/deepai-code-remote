@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml"><img src="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml/badge.svg?branch=main" alt="Build status"></a>
-  <a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest"><img src="https://img.shields.io/badge/release-v2.2.0-0ea5e9?style=flat-square" alt="Latest release: v2.2.0"></a>
+  <a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest"><img src="https://img.shields.io/badge/release-v2.2.1-0ea5e9?style=flat-square" alt="Latest release: v2.2.1"></a>
   <a href="https://github.com/qusaykhadour/deepai-code-remote/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -27,7 +27,7 @@
 
 ---
 
-> **Current release: v2.2.0.** Hides the phone chrome 1.5 seconds after connect, restores it immediately on disconnect, and fixes the compact workspace menu, details panel, tabs, and composer layout. Read the [release notes](RELEASE_NOTES.md).
+> **Current release: v2.2.1.** Hides the phone chrome 2 seconds after connect, collapses it again 2 seconds after a manual reveal, keeps every workspace overlay inside the phone viewport, and fixes portrait and landscape layouts. Read the [release notes](RELEASE_NOTES.md).
 
 ## Why this exists
 
@@ -73,7 +73,7 @@ Read the [architecture guide](docs/ARCHITECTURE.md) for the full pairing, routin
 - Exact backend `Origin` and `Host` headers with cookie merging.
 - Optional Cloudflare Quick Tunnel, Tailscale detection, and private-Gist route recovery.
 - Stable Tailscale endpoint persistence and sanitized logs.
-- Version 2.2.0 keeps the same authenticated proxy and tunnel behavior; the release focuses on the phone layout.
+- Version 2.2.1 keeps the same authenticated proxy and tunnel behavior; the release focuses on small-screen layout and interaction.
 - Portable Windows launcher, hidden autostart, and one-command start.
 
 ## Quick start
@@ -158,7 +158,7 @@ Remove both shortcuts with `uninstall-autostart.bat`.
 
 Every tagged release publishes the APK, AAB, bridge ZIP, and `SHA256SUMS`.
 
-The v2.2.0 AAB is signed with the project release key:
+The v2.2.1 AAB is signed with the project release key:
 
 ```text
 CN=Qusay Khadour, OU=Development, O=Qusay Khadour, L=Damascus, ST=Damascus, C=SY
@@ -231,6 +231,14 @@ Local bridge checks are listed in [Testing](docs/TESTING.md).
 Keep changes focused and document user-visible behavior. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 Never commit `.env`, tokens, pairing links, private Gist URLs, tunnel URLs, LAN addresses, signing keys, or keystore files.
+
+## Developer & Contact
+
+**Qusay Khadour** — developer and maintainer.
+
+- GitHub profile: <https://github.com/qusaykhadour>
+- Repository: <https://github.com/qusaykhadour/deepai-code-remote>
+- Facebook: <https://www.facebook.com/QUSAY.KHADOUR>
 
 ## License
 

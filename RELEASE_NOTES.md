@@ -1,24 +1,24 @@
-# DeepAI Code Remote 2.2.0
+# DeepAI Code Remote 2.2.1
 
-This release makes the desktop workspace usable on a phone: the native shell steps out of the way after connecting, and the compact workspace keeps its menus, details, tabs, messages, and composer inside the screen.
+This patch makes the phone workspace usable in portrait and landscape: the native shell steps aside on a timer, and the desktop menus, details, tabs, and composer stay inside the screen.
 
 ## Android highlights
 
-- The Compose top bar and status card hide 1.5 seconds after the workspace reports `Connected`.
+- The Compose top bar and status card hide `2,000 ms` after the workspace reports `Connected`.
+- A manual reveal starts a fresh `2,000 ms` timer. A fresh press on the top bar resets it, and the `^` control collapses the bars immediately.
 - Disconnecting restores both bars immediately, so the reconnect state is never hidden.
-- A compact floating control at the top-right restores the bars without opening the menu.
-- The thread actions menu and the thread details card are clamped to `92vw` and kept inside the viewport.
-- The titlebar details control is pinned to the top-right and separated from the thread actions button.
-- Tab titles truncate with `text-overflow: ellipsis`; the close button is a normal flex sibling, so it never covers the title.
-- Conversation blocks receive `dir="auto"` and plaintext bidi isolation; code blocks remain LTR.
-- The compact composer keeps the active model name beside `Max`, `High`, `Medium`, or `Low`.
-- Attachments (when the workspace exposes them), model, permission mode, and branch controls stay readable and on screen at `360px`.
+- The thread actions menu, thread details, model picker, dialogs, sheets, drawers, and dropdowns are fixed above the workspace at `z-index: 10000` and bounded to `96vw` and `85vh`.
+- The details positioner and popup size to their content; `Changes` and `Context Window` are no longer clipped.
+- The tab strip, titlebar, and window buttons stay `dir="ltr"`. Only conversation content receives `dir="auto"` and plaintext bidi isolation, so titles never collide with the close or add controls.
+- Tab titles truncate with `text-overflow: ellipsis`; the close button is a normal flex sibling, not an absolute overlay.
+- At a height of `450px` or less, the project and chat lists scroll inside the sidebar and the composer stays compact instead of taking half the screen.
+- The pairing screen includes a Developer & Contact card with the maintainer's GitHub profile, repository, and Facebook links.
 - Existing viewport, cookie, renderer-crash, route fallback, and pairing behavior is unchanged.
-- `versionCode` is `6`; `versionName` is `2.2.0`.
+- `versionCode` is `7`; `versionName` is `2.2.1`.
 
 ## Bridge highlights
 
-- The bridge reports version `2.2.0` in its health payload and pairing document.
+- The bridge reports version `2.2.1` in its health payload and pairing document.
 - Authentication, cookie handling, proxy headers, tunnels, and Gist recovery are unchanged.
 - The bridge continues to normalize legacy WebView user agents and remove contradictory client hints.
 
@@ -31,7 +31,7 @@ This release makes the desktop workspace usable on a phone: the native shell ste
 
 ## Release integrity
 
-The v2.2.0 AAB is signed with the project release key.
+The v2.2.1 AAB is signed with the project release key.
 
 ```text
 CN=Qusay Khadour, OU=Development, O=Qusay Khadour, L=Damascus, ST=Damascus, C=SY
@@ -44,8 +44,10 @@ See [Signing and verification](https://github.com/qusaykhadour/deepai-code-remot
 
 ## Verification
 
-- CDP inspection at a `360x800` mobile viewport confirmed the menu, details card, tab close button, model name, and composer controls stay inside the screen.
-- The direction repair set `dir="auto"` on Arabic conversation paragraphs and left code blocks LTR.
+- A CDP audit at `360x800` measured a `306x218` model popup, a `315x379` details panel, a `315px` thread menu, a `316x48` composer surface, and a `302x84` context strip; all stayed inside the viewport.
+- A CDP audit at `800x360` measured a `224x329` sidebar, a `466x61` composer surface, a `456x26` context strip, and a `768x278` details panel; the sidebar lists scroll and the composer stays compact.
+- The direction repair applied `dir="auto"` to conversation blocks and left the tab strip and titlebar LTR.
+- The sidebar switched the active conversation end to end, and the model picker and details panel opened from their real controls.
 - Bridge modules pass `node --check`; Android unit tests and both app artifacts are built by GitHub Actions with no local Gradle run.
 - The tag workflow generates the release assets and the matching `SHA256SUMS`.
 
@@ -63,7 +65,7 @@ The optional Gist contains only endpoint URLs. Its raw URL is a secret capabilit
 
 Re-pair every phone if the bridge token, GitHub token, or Gist raw URL is exposed.
 
-## Upgrade from 2.1.2
+## Upgrade from 2.2.0
 
 Replace the bridge folder with the new ZIP, keep your `.env` and `.bridge-data/`, then restart `start.bat`.
 

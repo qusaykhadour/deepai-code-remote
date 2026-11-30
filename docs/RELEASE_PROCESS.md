@@ -4,8 +4,8 @@ This is the maintainer checklist for a production release. The Android build run
 
 ## Version rules
 
-- `versionName` follows semantic versioning: `2.2.0`.
-- `versionCode` is a positive integer that increases for every published Android build. The current release uses `6`.
+- `versionName` follows semantic versioning: `2.2.1`.
+- `versionCode` is a positive integer that increases for every published Android build. The current release uses `7`.
 - The bridge `package.json` version and the `VERSION` constant in `desktop-bridge/server.js` must match the release.
 - The QR payload reports the same version so a stale bridge is visible during pairing.
 

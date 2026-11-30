@@ -4,7 +4,7 @@ DeepAI Code Remote is a self-hosted Android client and desktop bridge for the
 DeepAI Code desktop app. This policy describes the Android app and the bridge
 in this repository.
 
-Last updated: 2026-11-30
+Last updated: 2026-12-01
 
 Public copy: https://gist.github.com/qusaykhadour/0361cf29cc20126873fd1e52d90e775b
 
@@ -114,6 +114,16 @@ Open an issue or comment on the public policy page:
 
 https://gist.github.com/qusaykhadour/0361cf29cc20126873fd1e52d90e775b
 
+Developer and maintainer: Qusay Khadour
+
 GitHub profile:
 
 https://github.com/qusaykhadour
+
+Project repository:
+
+https://github.com/qusaykhadour/deepai-code-remote
+
+Facebook:
+
+https://www.facebook.com/QUSAY.KHADOUR

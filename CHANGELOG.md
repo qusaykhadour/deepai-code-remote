@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses semantic versioning.
 
+## [2.2.1] - 2026-12-01
+
+### Fixed
+
+- Phone overlays are portaled at `z-index: 10000` and bounded to `96vw` and `85vh`, so thread actions, details, model picker, dialogs, sheets, drawers, and dropdowns stay above the workspace and inside the viewport.
+- The details positioner and popup grow to their content instead of keeping a fixed height that clipped `Changes` and `Context Window`.
+- The tab strip, titlebar, and window controls stay `dir="ltr"`; `dir="auto"` and `unicode-bidi: plaintext` apply only to conversation content.
+- Tab titles truncate with ellipsis, the close button is a fixed flex sibling, and the add button no longer competes with the title.
+- The landscape layout below `450px` scrolls the project and chat lists inside the sidebar and keeps the composer compact instead of using half the screen.
+
+### Changed
+
+- The Compose top bar and status card now hide `2,000 ms` after `Connected`, not `1,500 ms`.
+- A manual reveal starts a fresh `2,000 ms` timer; a fresh press on the top bar resets it, and the `^` control collapses it immediately.
+- `versionCode` is now `7` and `versionName` is `2.2.1`.
+- The bridge reports version `2.2.1`; proxy, authentication, and tunnel behavior are unchanged.
+- README, release notes, security policy, privacy policy, and component guides are aligned with `2.2.1`.
+- A Developer & Contact card was added to the pairing screen with the maintainer's GitHub profile, repository, and Facebook links.
+
 ## [2.2.0] - 2026-11-30
 
 ### Added
@@ -91,6 +110,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Initial Android client and desktop bridge release.
 
+[2.2.1]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.2.1
 [2.2.0]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.2.0
 [2.1.2]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.1.2
 [2.1.1]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.1.1

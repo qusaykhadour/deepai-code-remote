@@ -7,7 +7,9 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,10 +32,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
@@ -63,9 +69,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.deepai.remote.data.BridgeEndpoint
@@ -373,7 +381,10 @@ fun PairingScreen(
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
+            DeveloperCard()
+
+            Spacer(Modifier.height(12.dp))
             TextButton(
                 onClick = { policy = true },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -430,6 +441,132 @@ fun PairingScreen(
     }
 
     if (policy) PrivacyPolicyDialog(onDismiss = { policy = false })
+}
+
+@Composable
+private fun DeveloperCard() {
+    val uriHandler = LocalUriHandler.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = Color(0xFF14101F),
+        border = BorderStroke(1.dp, Color(0xFF2B2440)),
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(42.dp),
+                    shape = CircleShape,
+                    color = Color(0xFF2A2142),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "QK",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFD8D2FF),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Qusay Khadour",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFF5F1FB),
+                    )
+                    Text(
+                        text = "Developer & maintainer",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF9B95AA),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.Code,
+                    contentDescription = null,
+                    tint = Color(0xFFC3BFFF),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "DEVELOPER & CONTACT",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF8F899D),
+            )
+            Spacer(Modifier.height(6.dp))
+            DeveloperLink(
+                icon = Icons.Outlined.Person,
+                title = "GitHub profile",
+                url = "https://github.com/qusaykhadour",
+                onClick = { runCatching { uriHandler.openUri("https://github.com/qusaykhadour") } },
+            )
+            DeveloperLink(
+                icon = Icons.Outlined.Code,
+                title = "Project repository",
+                url = "https://github.com/qusaykhadour/deepai-code-remote",
+                onClick = {
+                    runCatching {
+                        uriHandler.openUri("https://github.com/qusaykhadour/deepai-code-remote")
+                    }
+                },
+            )
+            DeveloperLink(
+                icon = Icons.Outlined.Public,
+                title = "Facebook",
+                url = "https://www.facebook.com/QUSAY.KHADOUR",
+                onClick = {
+                    runCatching { uriHandler.openUri("https://www.facebook.com/QUSAY.KHADOUR") }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeveloperLink(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    url: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color(0xFFB8B1D6),
+            modifier = Modifier.size(17.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFE6E0EE),
+            )
+            Text(
+                text = url,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF9F98B3),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.Outlined.OpenInNew,
+            contentDescription = null,
+            tint = Color(0xFF817A95),
+            modifier = Modifier.size(14.dp),
+        )
+    }
 }
 
 @Composable

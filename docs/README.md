@@ -2,12 +2,12 @@
 
 DeepAI Code Remote is an Android client and a self-hosted Node.js bridge for the DeepAI Code desktop workspace.
 
-These documents describe version **2.2.0** and the current `main` branch.
+These documents describe version **2.2.1** and the current `main` branch.
 
 ## Start here
 
 - [Quick start](../README.md#quick-start) - download, start the bridge, pair, use the workspace.
-- [Release notes](../RELEASE_NOTES.md) - what changed in 2.2.0.
+- [Release notes](../RELEASE_NOTES.md) - what changed in 2.2.1.
 - [Troubleshooting](TROUBLESHOOTING.md) - fix a black workspace, pairing, routes, or updates.
 
 ## Understand the design

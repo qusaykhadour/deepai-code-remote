@@ -83,6 +83,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.awaitPointerEventScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -122,6 +125,7 @@ fun WebWorkspaceScreen(
     var endpoints by remember(pairing) { mutableStateOf(pairing.bridgeEndpoints()) }
     var recoveryAttempted by remember(pairing) { mutableStateOf(false) }
     var barsCollapsed by rememberSaveable { mutableStateOf(false) }
+    var barsInteraction by remember { mutableStateOf(0) }
     var renderGeneration by remember(pairing) { mutableStateOf(0) }
     var selected by remember(pairing) { mutableStateOf<BridgeEndpoint?>(null) }
     var status by remember(pairing) { mutableStateOf(ConnectionStatus.CONNECTING) }
@@ -297,13 +301,14 @@ fun WebWorkspaceScreen(
         }
     }
 
-    LaunchedEffect(status) {
-        if (status == ConnectionStatus.CONNECTED) {
-            delay(1_500)
-            barsCollapsed = true
-        } else {
+    LaunchedEffect(status, barsCollapsed, barsInteraction, menuOpen) {
+        if (status != ConnectionStatus.CONNECTED) {
             barsCollapsed = false
+            return@LaunchedEffect
         }
+        if (barsCollapsed || menuOpen) return@LaunchedEffect
+        delay(2_000)
+        barsCollapsed = true
     }
 
     val statusColor = when (status) {
@@ -315,7 +320,18 @@ fun WebWorkspaceScreen(
     Scaffold(
         topBar = {
             AnimatedVisibility(visible = !barsCollapsed) {
-            Column {
+            Column(
+                modifier = Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.any { it.pressed && !it.previousPressed }) {
+                                barsInteraction++
+                            }
+                        }
+                    }
+                },
+            ) {
                 TopAppBar(
                     title = {
                         Column {
@@ -695,7 +711,10 @@ fun WebWorkspaceScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
                     tonalElevation = 3.dp,
                 ) {
-                    IconButton(onClick = { barsCollapsed = false }) {
+                    IconButton(onClick = {
+                        barsInteraction++
+                        barsCollapsed = false
+                    }) {
                         Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Show toolbar")
                     }
                 }

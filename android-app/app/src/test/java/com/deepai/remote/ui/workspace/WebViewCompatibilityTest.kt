@@ -49,10 +49,21 @@ class WebViewCompatibilityTest {
     fun workspaceRepairTargetsPhoneOverlaysAndComposer() {
         val script = workspaceUiRepairScript()
         assertTrue(script.contains("deepai-workspace-mobile-repair"))
-        assertTrue(script.contains("92vw"))
+        assertTrue(script.contains("96vw"))
+        assertTrue(script.contains("max-height:85vh"))
+        assertTrue(script.contains("max-height: 450px"))
+        assertTrue(script.contains("data-slot=\"popover-positioner\""))
         assertTrue(script.contains("text-overflow:ellipsis"))
-        assertTrue(script.contains("data-chat-provider-model-picker-label"))
-        assertTrue(script.contains("setAttribute('dir', 'auto')"))
         assertTrue(script.contains("composer-context-strip"))
+        assertTrue(script.contains("window.innerHeight <= 450"))
+    }
+
+    @Test
+    fun workspaceRepairKeepsBidiScopeOnMessageContent() {
+        val script = workspaceUiRepairScript()
+        assertTrue(script.contains("[data-message-id] p"))
+        assertTrue(script.contains("article p"))
+        assertTrue(script.contains("removeAttribute('dir')"))
+        assertTrue(script.contains("data-workspace-tab-strip"))
     }
 }

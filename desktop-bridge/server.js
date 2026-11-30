@@ -18,7 +18,7 @@ const {
   pickLanAddress, detectTailscaleAddress, baseUrlFor, isHttpsRequest,
 } = require('./lib/net');
 
-const VERSION = '2.2.0';
+const VERSION = '2.2.1';
 const PROTOCOL = 3;
 const ROOT = __dirname;
 const ENV_FILE = path.join(ROOT, '.env');

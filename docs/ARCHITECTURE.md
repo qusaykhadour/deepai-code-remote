@@ -66,12 +66,15 @@ The client now does two things before and after page load:
 
 The bridge also normalizes legacy WebView user agents and removes contradictory `sec-ch-ua` client hints. This is defense in depth for older clients and for page code that inspects client hints.
 
-Version 2.2.0 adds a second, narrower compatibility layer for phone-sized layouts. It runs only below a `700px` viewport and does four things:
+Version 2.2.1 expands that compatibility layer for portrait and landscape phones. It runs at `700px` or less in either dimension, including a height of `450px` or less, and does five things:
 
-1. Clamps menus and popovers to `92vw` and moves them back inside the viewport.
-2. Reserves space for the tab close button and truncates the title before it.
-3. Marks conversation paragraphs and list items with `dir="auto"`; code stays LTR.
-4. Reflows the compact composer so the active model name, permission mode, attachments when exposed, and branch controls remain visible.
+1. Portals menus, dialogs, sheets, drawers, the model picker, and thread details above the workspace at `z-index: 10000`, bounded to `96vw` and `85vh`.
+2. Sizes the details positioner and popup to their content, then clamps them back inside the viewport.
+3. Keeps the tab strip, titlebar, and window buttons `dir="ltr"`; only conversation paragraphs, list items, and quotes receive `dir="auto"` and plaintext bidi isolation.
+4. Truncates tab titles with ellipsis and reserves a real flex slot for the close button.
+5. On short screens, scrolls the sidebar lists vertically and keeps the composer to a compact two-row height.
+
+The native Compose shell hides its top bar and status card `2,000 ms` after `Connected`. Pressing the top bar restarts that timer; the floating control reveals the bars and starts a fresh `2,000 ms` window; `^` hides them immediately.
 
 The repair is intentionally narrow. It does not rewrite application content, intercept messages, or inject credentials.
 
@@ -105,7 +108,7 @@ The repair is intentionally narrow. It does not rewrite application content, int
 ## Source map
 
 - `android-app/app/src/main/java/com/deepai/remote/ui/workspace/WebWorkspaceScreen.kt` - WebView, navigation, uploads, downloads, connection status.
-- `android-app/app/src/main/java/com/deepai/remote/ui/workspace/WebViewCompatibility.kt` - user-agent normalization and viewport repair.
+- `android-app/app/src/main/java/com/deepai/remote/ui/workspace/WebViewCompatibility.kt` - user-agent normalization, viewport repair, and the narrow phone layout repair.
 - `android-app/app/src/main/java/com/deepai/remote/data/` - pairing payload, endpoint ordering, encrypted storage, network policy.
 - `android-app/app/src/main/java/com/deepai/remote/network/` - health probes and private-Gist recovery.
 - `desktop-bridge/server.js` - routing, pairing, QR, and lifecycle.

@@ -7,7 +7,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
 /**
- * The unified pairing document produced by desktop-bridge v2.2.0.
+ * The unified pairing document produced by desktop-bridge v2.2.1.
  *
  * New QR codes contain the bridge token and up to three routes to the same
  * authenticated workspace. The parser also accepts a deep link and keeps the

@@ -56,7 +56,7 @@ The QR contains JSON in this shape:
 ```json
 {
   "protocol": 3,
-  "version": "2.2.0",
+  "version": "2.2.1",
   "localUrl": "http://192.168.1.20:3774",
   "tailscaleUrl": "http://100.x.y.z:3774",
   "publicUrl": "https://example.trycloudflare.com",
@@ -76,9 +76,9 @@ The app probes `/__bridge/health` on each candidate and opens the first reachabl
 
 The bridge normalizes legacy Android WebView user agents before proxying them to the desktop. It removes the `; wv` product token and `Version/4.0` prefix, and removes contradictory `sec-ch-ua` client hints when normalization is required. Requests already using a regular Chrome identity pass through unchanged.
 
-The Android 2.2.0 client also sets a standard Chrome user agent directly. The bridge normalization is defense in depth for older clients.
+The Android 2.2.1 client also sets a standard Chrome user agent directly. The bridge normalization is defense in depth for older clients.
 
-The 2.2.0 client injects its mobile layout repair after the workspace loads. The bridge proxy, authentication, and tunnel behavior are unchanged in this release.
+The 2.2.1 client injects its mobile layout repair after the workspace loads. The bridge proxy, authentication, and tunnel behavior are unchanged in this release.
 
 ### Browser pairing
 
@@ -131,7 +131,7 @@ Keep DeepAI Code open, and start it with the debug port when automatic discovery
 **`GET /__bridge/health`** is public and returns bridge status without secrets.
 
 ```json
-{"ok":true,"service":"deepai-code-remote","version":"2.2.0","backend":"ready","tunnel":false,"recovery":"disabled"}
+{"ok":true,"service":"deepai-code-remote","version":"2.2.1","backend":"ready","tunnel":false,"recovery":"disabled"}
 ```
 
 **`GET /__bridge/connect`** serves the fragment-token pairing page.

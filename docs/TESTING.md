@@ -73,16 +73,15 @@ The WebSocket trace showed a `101` handshake and bidirectional RPC frames throug
 
 These values are evidence for that release, not a substitute for the unit tests or the tagged CI run.
 
-## Live verification for 2.2.0
+## Live verification for 2.2.1
 
-The mobile repair was checked through Chrome DevTools Protocol at a `360x800` viewport before the release:
+The mobile repair was checked through Chrome DevTools Protocol at `360x800` and `800x360`:
 
-- The thread actions menu was clamped from a right edge of `457px` back inside the `360px` viewport.
-- The thread details card measured `280px` wide inside the viewport.
-- The tab title ended before the `20px` close button; it no longer sat underneath it.
-- The active model label received about `186px` and displayed `DeepSeek V4.1 Flash 1017` beside `Max`.
-- Attachment, permission, model, and branch controls stayed inside the composer.
-- Arabic paragraphs received `dir="auto"`; code blocks remained LTR.
+- At `360x800`, the model popup measured `306x218` at `x=30, y=524`, the details panel `315x379` at `x=8, y=48`, the thread menu `315px` wide, the composer surface `316x48`, and the context strip `302x84`.
+- At `800x360`, the sidebar measured `224x329` with a scrolling viewport, the composer surface `466x61`, the context strip `456x26`, and the details panel `768x278`.
+- The tab strip, titlebar, and window buttons reported `dir="ltr"`; conversation blocks reported `dir="auto"`.
+- The sidebar switched the active conversation end to end.
+- The model picker and details panel opened from their real controls without clipping.
 
 These checks cover the layout changes in this release; they do not replace the tagged CI build or a physical-device smoke test.
 
@@ -98,8 +97,9 @@ Run these before a feature release when the relevant device or network is availa
 | Tailscale | Disable Wi-Fi, use the tailnet address, and send a chat message. |
 | Cloud tunnel | Use the HTTPS route and confirm the status is not HTTP. |
 | Viewport | Rotate the phone, open and close the keyboard, and confirm the composer stays visible. |
-| Auto-hide | Wait 1.5 seconds after `Connected`, confirm the bars hide, then disconnect and confirm they return. |
-| Compact layout | At a 360px-wide viewport, open the thread menu and details card; confirm both stay on screen and the model name is visible. |
+| Auto-hide | Wait 2 seconds after `Connected`, confirm the bars hide, reveal them, wait 2 seconds without pressing, then disconnect and confirm they return. |
+| Portrait | At `360x800`, open the sidebar, select a conversation, then open the thread menu, details, and model picker; confirm no content is clipped. |
+| Landscape | At `800x360`, scroll the project and chat lists, open details, and confirm the composer stays compact and above the keyboard. |
 | WebSocket | Send a message, receive a streamed response, and reconnect after backgrounding the app. |
 | Upload | Choose a file through the system picker and confirm it reaches the workspace. |
 | Download | Download a normal file and confirm it appears in Android Downloads. |

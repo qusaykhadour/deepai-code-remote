@@ -6,7 +6,7 @@ Start with the release version and the active route. Most setup failures are a s
 
 Versions before 2.1.2 could collapse when Android WebView reported every CSS viewport unit as zero.
 
-- Update the app to 2.2.0 or newer.
+- Update the app to 2.2.1 or newer.
 - Update the bridge ZIP as well, so legacy user agents are normalized.
 - Force-stop the app, reopen it, and wait for the page to finish loading.
 - If it still fails, open an issue with the app version, Android version, device model, bridge version, and active route. Do not include a pairing QR or token.
@@ -15,9 +15,9 @@ See [Architecture](ARCHITECTURE.md#webview-compatibility-layer) for the measured
 
 ## A menu or composer control is off screen
 
-Version 2.2.0 clamps thread menus and details cards inside the phone viewport and wraps the composer so the model name stays readable.
+Version 2.2.1 clamps thread menus, details, model pickers, dialogs, and sheets inside the phone viewport. It also scrolls the sidebar lists and compacts the composer on short screens.
 
-- Update the app and bridge to 2.2.0 or newer.
+- Update the app and bridge to 2.2.1 or newer.
 - Rotate the phone once and reopen the menu; the repair runs again after resize.
 - If a control is still clipped, note the viewport width from the issue template and attach a screenshot with private thread text covered.
 
