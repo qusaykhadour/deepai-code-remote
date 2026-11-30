@@ -396,7 +396,7 @@ fun WebWorkspaceScreen(
                                 mediaPlaybackRequiresUserGesture = false
                                 allowFileAccess = false
                                 allowContentAccess = true
-                                mixedContentMode = WebSettings.MIXED_CONTENT_MODE_NEVER_ALLOW
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 cacheMode = WebSettings.LOAD_DEFAULT
                                 setSupportMultipleWindows(false)
                                 javaScriptCanOpenWindowsAutomatically = true
