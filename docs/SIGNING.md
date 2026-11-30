@@ -1,6 +1,6 @@
 # Signing and release verification
 
-This page records the signing identity and checksums of the published **v2.1.2** artifacts. It is a verification reference, not a claim that the project has a third-party security certification.
+This page records the signing identity and checksums of the published **v2.2.0** artifacts. It is a verification reference, not a claim that the project has a third-party security certification.
 
 ## Release signing certificate
 
@@ -26,28 +26,24 @@ If the project is enrolled in **Play App Signing**, Google Play re-signs distrib
 `app-debug.apk` is signed by the Android debug key used by the CI runner for that build.
 
 - **Distinguished name:** `C=US, O=Android, CN=Android Debug`
-- **SHA-256 fingerprint for the v2.1.2 debug artifact:**
+- **SHA-256 fingerprint:** not recorded; the CI debug keystore is disposable.
 
-```text
-144077ed61dc744b4c84ed6e4c1513d9fb5c1eeb182717e0a65c1f8a71d3f4ba
-```
-
-The CI debug keystore is disposable. A later CI run can produce a different debug certificate, so do not pin this fingerprint or use it as a stable update identity. A debug APK cannot update an installation signed by a different debug key; uninstalling removes the pairing.
+A later CI run can produce a different debug certificate, so do not pin the debug fingerprint or use it as a stable update identity. Run `apksigner verify --print-certs app-debug.apk` for the certificate of the file you downloaded. A debug APK cannot update an installation signed by a different debug key; uninstalling removes the pairing.
 
 ## Artifact checksums
 
-Download the files from the [v2.1.2 release](https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.1.2) and verify them with the matching `SHA256SUMS` asset.
+Download the files from the [v2.2.0 release](https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.2.0) and verify them with the matching `SHA256SUMS` asset.
 
 - `app-debug.apk` - `44,037,144` bytes
-- `app-release.aab` - `24,366,672` bytes
-- `deepai-desktop-bridge.zip` - `36,681` bytes
+- `app-release.aab` - `24,369,770` bytes
+- `deepai-desktop-bridge.zip` - `37,156` bytes
 
 SHA-256:
 
 ```text
-954E76339A3C4FBBFF54BB09E8937184FBFA43C225A5F65854718388549590E0  app-debug.apk
-294F507ACC6B6CB6B8C7A51BE92C8D750C9A65A0875512FBB618EFCD5D523CC3  app-release.aab
-1D8DA8FC50D0E6DDFB150C89C73D415A2A52B721BDF7D01BCD330B829BE8879D  deepai-desktop-bridge.zip
+47DC652B7ABC8C7C1EED14D98182A1FC0FC1870FB1B4827F738D9277C85AA814  app-debug.apk
+5D915785292389522E569D561C03CF4C296158A975D49130D824AE07556B1852  app-release.aab
+5494B00BEA098E9B7F4B75D8A65890F934C8556649E528412107EFF07FB41195  deepai-desktop-bridge.zip
 ```
 
 Check the file on Linux or macOS:
