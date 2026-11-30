@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml"><img src="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml/badge.svg?branch=main" alt="Build status"></a>
-  <a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.2-0ea5e9?style=flat-square" alt="Latest release: v2.1.2"></a>
+  <a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest"><img src="https://img.shields.io/badge/release-v2.2.0-0ea5e9?style=flat-square" alt="Latest release: v2.2.0"></a>
   <a href="https://github.com/qusaykhadour/deepai-code-remote/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -27,7 +27,7 @@
 
 ---
 
-> **Current release: v2.1.2.** Fixes the zero-height WebView black workspace, presents a standard Android Chrome identity, and documents the release certificate and checksums. Read the [release notes](RELEASE_NOTES.md).
+> **Current release: v2.2.0.** Hides the phone chrome 1.5 seconds after connect, restores it immediately on disconnect, and fixes the compact workspace menu, details panel, tabs, and composer layout. Read the [release notes](RELEASE_NOTES.md).
 
 ## Why this exists
 
@@ -59,7 +59,9 @@ Read the [architecture guide](docs/ARCHITECTURE.md) for the full pairing, routin
 - Full desktop workspace in a hardened WebView, with WebSocket streaming and third-party cookies.
 - Standard Android Chrome user agent instead of the WebView `wv` identity.
 - Pixel-height viewport fallback for WebView builds that report `vh`, `dvh`, and `svh` as zero.
-- Collapsible top bar, renderer-crash recovery, and protection against false `Connected` states.
+- Auto-hiding top bar and status card after `Connected`, with an always-available floating restore control.
+- Mobile workspace repair for clamped popovers, safe tab titles, readable direction, and a two-row composer that keeps the active model name visible.
+- Renderer-crash recovery and protection against false `Connected` states.
 - Local Wi-Fi, Tailscale, and Cloud Tunnel routes with health checks and automatic reconnect.
 - QR pairing, manual pairing-link fallback, encrypted token storage, and complete unpair.
 - No analytics, advertising, crash-reporting SDK, or separate chat database.
@@ -71,6 +73,7 @@ Read the [architecture guide](docs/ARCHITECTURE.md) for the full pairing, routin
 - Exact backend `Origin` and `Host` headers with cookie merging.
 - Optional Cloudflare Quick Tunnel, Tailscale detection, and private-Gist route recovery.
 - Stable Tailscale endpoint persistence and sanitized logs.
+- Version 2.2.0 keeps the same authenticated proxy and tunnel behavior; the release focuses on the phone layout.
 - Portable Windows launcher, hidden autostart, and one-command start.
 
 ## Quick start
@@ -155,7 +158,7 @@ Remove both shortcuts with `uninstall-autostart.bat`.
 
 Every tagged release publishes the APK, AAB, bridge ZIP, and `SHA256SUMS`.
 
-The v2.1.2 AAB is signed with the project release key:
+The v2.2.0 AAB is signed with the project release key:
 
 ```text
 CN=Qusay Khadour, OU=Development, O=Qusay Khadour, L=Damascus, ST=Damascus, C=SY

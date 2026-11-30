@@ -16,7 +16,8 @@ a hardened WebView. It is not a reimplementation of the desktop chat UI.
   WebView viewports with an explicit pixel-height fallback.
 - Enables third-party cookies for the proxied workspace and recreates the
   WebView after a renderer crash.
-- Shows the active route and connection state in a compact, collapsible status bar.
+- Shows the active route and connection state in a compact status bar that hides 1.5 seconds after `Connected` and returns on disconnect.
+- Repairs compact workspace popovers, tab titles, bidirectional text, and the composer at phone widths.
 - Reconnects automatically after a dropped page or a network change.
 - Remembers the pairing across restarts; the token is encrypted with Android
   Keystore.
@@ -48,7 +49,7 @@ The QR payload contains:
 ```json
 {
   "protocol": 3,
-  "version": "2.1.2",
+  "version": "2.2.0",
   "localUrl": "http://192.168.1.20:3774",
   "tailscaleUrl": "http://100.x.y.z:3774",
   "publicUrl": "https://example.trycloudflare.com",
@@ -133,7 +134,7 @@ Actions.
 The workflow is `.github/workflows/android-release.yml`. It runs on pushes to
 `main`, on version tags, and manually.
 
-For a release, push a tag such as `v2.1.2`; the workflow runs unit tests, builds
+For a release, push a tag such as `v2.2.0`; the workflow runs unit tests, builds
 `app-debug.apk` and `app-release.aab`, creates
 `deepai-desktop-bridge.zip`, generates `SHA256SUMS`, and attaches those assets
 to the GitHub Release.
@@ -170,7 +171,7 @@ installation; see [Signing and verification](../docs/SIGNING.md).
 
 **The workspace is black or empty.**
 
-Update the app and bridge to 2.1.2 or newer. Older WebView builds can collapse
+Update the app and bridge to 2.2.0 or newer. Older WebView builds can collapse
 when CSS viewport units resolve to zero. If the problem remains, include the
 app version, Android version, device model, bridge version, and active route
 in a bug report; never include the pairing QR code or token.

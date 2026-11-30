@@ -44,4 +44,15 @@ class WebViewCompatibilityTest {
         assertTrue(script.contains("window.innerHeight"))
         assertTrue(script.contains("h-dvh"))
     }
+
+    @Test
+    fun workspaceRepairTargetsPhoneOverlaysAndComposer() {
+        val script = workspaceUiRepairScript()
+        assertTrue(script.contains("deepai-workspace-mobile-repair"))
+        assertTrue(script.contains("92vw"))
+        assertTrue(script.contains("text-overflow:ellipsis"))
+        assertTrue(script.contains("data-chat-provider-model-picker-label"))
+        assertTrue(script.contains("setAttribute('dir', 'auto')"))
+        assertTrue(script.contains("composer-context-strip"))
+    }
 }

@@ -297,6 +297,15 @@ fun WebWorkspaceScreen(
         }
     }
 
+    LaunchedEffect(status) {
+        if (status == ConnectionStatus.CONNECTED) {
+            delay(1_500)
+            barsCollapsed = true
+        } else {
+            barsCollapsed = false
+        }
+    }
+
     val statusColor = when (status) {
         ConnectionStatus.CONNECTED -> Color(0xFF6FD79A)
         ConnectionStatus.CONNECTING, ConnectionStatus.RECONNECTING -> Color(0xFFF5C26B)
@@ -480,13 +489,13 @@ fun WebWorkspaceScreen(
                                 }
 
                                 override fun onPageCommitVisible(view: WebView?, url: String?) {
-                                    installViewportRepair(view)
+                                    installWorkspaceRepair(view)
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     if (pageHadError) return
                                     if (url.isNullOrBlank() || url == "about:blank") return
-                                    installViewportRepair(view)
+                                    installWorkspaceRepair(view)
                                     if (url.contains("/__bridge/connect")) {
                                         detail = "Verifying pairing"
                                         status = ConnectionStatus.CONNECTING
@@ -714,9 +723,10 @@ fun WebWorkspaceScreen(
     }
 }
 
-private fun installViewportRepair(view: WebView?) {
+private fun installWorkspaceRepair(view: WebView?) {
     view ?: return
     view.evaluateJavascript(viewportRepairScript(), null)
+    view.evaluateJavascript(workspaceUiRepairScript(), null)
 }
 
 @Composable

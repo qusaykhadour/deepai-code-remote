@@ -4,17 +4,23 @@ All notable changes to this project are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses semantic versioning.
 
-## Unreleased
+## [2.2.0] - 2026-11-30
 
 ### Added
 
+- The Compose top bar and status card hide 1.5 seconds after the workspace reports `Connected`, and return immediately on disconnect.
+- A compact floating control restores the hidden bars without reopening the menu.
+- A WebView compatibility script repairs the phone layout of the desktop workspace: popovers stay inside `92vw`, tab titles truncate before the close button, and conversation blocks use `dir="auto"` with plaintext bidi isolation.
+- The compact composer keeps the active model name beside the thinking level, with attachment, model, permission, and branch controls kept on screen.
 - Architecture, testing, signing, release, and troubleshooting guides.
 - Security policy, contribution guide, issue templates, and pull request template.
 - Release checksum generation in the tag workflow.
 
 ### Changed
 
-- README and component docs aligned with the 2.1.2 release.
+- `versionCode` is now `6` and `versionName` is `2.2.0`.
+- The bridge reports version `2.2.0`; proxy, authentication, and tunnel behavior are unchanged.
+- README and component docs aligned with the 2.2.0 release.
 - Signing certificate and artifact checksums documented for verification.
 
 ## [2.1.2] - 2026-11-30
@@ -85,6 +91,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Initial Android client and desktop bridge release.
 
+[2.2.0]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.2.0
 [2.1.2]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.1.2
 [2.1.1]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.1.1
 [2.1.0]: https://github.com/qusaykhadour/deepai-code-remote/releases/tag/v2.1.0

@@ -1,27 +1,26 @@
-# DeepAI Code Remote 2.1.2
+# DeepAI Code Remote 2.2.0
 
-This release fixes the live black workspace panel on Android and presents the WebView as regular Chrome instead of an embedded `wv` browser.
-
-## Root cause
-
-Live Chrome DevTools Protocol inspection on the phone showed:
-
-- `window.innerHeight` was `705`, but every CSS viewport unit (`vh`, `dvh`, `svh`, and `lvh`) resolved to `0`.
-- `html`, `body`, `#root`, and the `h-dvh` workspace shell therefore had zero height, while the web titlebar stayed visible over a black surface.
-- The WebView user agent still contained `; wv` and `Version/4.0`.
+This release makes the desktop workspace usable on a phone: the native shell steps out of the way after connecting, and the compact workspace keeps its menus, details, tabs, messages, and composer inside the screen.
 
 ## Android highlights
 
-- A standard Android Chrome user agent replaces the WebView identity.
-- A small page script sets an explicit pixel viewport height and keeps it in sync on resize, rotation, visual-viewport changes, and DOM updates.
-- The repair targets `html`, `body`, `#root`, `h-dvh`, and `min-h-svh` containers, so the chat pane and composer receive a real height.
-- Third-party cookies, renderer-crash recovery, collapsible top bar, endpoint fallback, and private-Gist recovery remain unchanged.
+- The Compose top bar and status card hide 1.5 seconds after the workspace reports `Connected`.
+- Disconnecting restores both bars immediately, so the reconnect state is never hidden.
+- A compact floating control at the top-right restores the bars without opening the menu.
+- The thread actions menu and the thread details card are clamped to `92vw` and kept inside the viewport.
+- The titlebar details control is pinned to the top-right and separated from the thread actions button.
+- Tab titles truncate with `text-overflow: ellipsis`; the close button is a normal flex sibling, so it never covers the title.
+- Conversation blocks receive `dir="auto"` and plaintext bidi isolation; code blocks remain LTR.
+- The compact composer keeps the active model name beside `Max`, `High`, `Medium`, or `Low`.
+- Attachments (when the workspace exposes them), model, permission mode, and branch controls stay readable and on screen at `360px`.
+- Existing viewport, cookie, renderer-crash, route fallback, and pairing behavior is unchanged.
+- `versionCode` is `6`; `versionName` is `2.2.0`.
 
 ## Bridge highlights
 
-- Legacy WebView user agents are normalized before proxying to the desktop.
-- Contradictory `sec-ch-ua` client hints are removed when normalizing.
-- The bridge still forwards exact backend `Origin` and `Host` headers, merges cookies, and proxies HTTP and WebSocket traffic in both directions.
+- The bridge reports version `2.2.0` in its health payload and pairing document.
+- Authentication, cookie handling, proxy headers, tunnels, and Gist recovery are unchanged.
+- The bridge continues to normalize legacy WebView user agents and remove contradictory client hints.
 
 ## Assets
 
@@ -32,7 +31,7 @@ Live Chrome DevTools Protocol inspection on the phone showed:
 
 ## Release integrity
 
-The v2.1.2 AAB is signed with the project release key.
+The v2.2.0 AAB is signed with the project release key.
 
 ```text
 CN=Qusay Khadour, OU=Development, O=Qusay Khadour, L=Damascus, ST=Damascus, C=SY
@@ -45,11 +44,10 @@ See [Signing and verification](https://github.com/qusaykhadour/deepai-code-remot
 
 ## Verification
 
-- Live CDP test confirmed the zero-height viewport chain and the repaired `705`px workspace height on a physical Android device.
-- The workspace screenshot after the repair showed the chat history, composer, and sidebar controls instead of a black panel.
-- WebSocket trace showed a `101` handshake and bidirectional RPC frames through the Cloudflare tunnel.
+- CDP inspection at a `360x800` mobile viewport confirmed the menu, details card, tab close button, model name, and composer controls stay inside the screen.
+- The direction repair set `dir="auto"` on Arabic conversation paragraphs and left code blocks LTR.
 - Bridge modules pass `node --check`; Android unit tests and both app artifacts are built by GitHub Actions with no local Gradle run.
-- The tag workflow generated the release assets. A matching `SHA256SUMS` asset is attached for verification; the workflow now generates it automatically.
+- The tag workflow generates the release assets and the matching `SHA256SUMS`.
 
 ## Security
 
@@ -65,7 +63,7 @@ The optional Gist contains only endpoint URLs. Its raw URL is a secret capabilit
 
 Re-pair every phone if the bridge token, GitHub token, or Gist raw URL is exposed.
 
-## Upgrade from 2.1.1
+## Upgrade from 2.1.2
 
 Replace the bridge folder with the new ZIP, keep your `.env` and `.bridge-data/`, then restart `start.bat`.
 
@@ -78,14 +76,5 @@ The public policy is at <https://gist.github.com/qusaykhadour/0361cf29cc20126873
 ## Install
 
 1. Download `app-debug.apk` and allow installation from your browser or file manager.
-2. Download and extract `deepai-desktop-bridge.zip` on the Windows PC.
-3. Keep DeepAI Code open, then run `start.bat`.
-4. Scan the QR code from the Android app.
-
-## Documentation
-
-- [Documentation index](https://github.com/qusaykhadour/deepai-code-remote/blob/main/docs/README.md)
-- [Architecture](https://github.com/qusaykhadour/deepai-code-remote/blob/main/docs/ARCHITECTURE.md)
-- [Signing and verification](https://github.com/qusaykhadour/deepai-code-remote/blob/main/docs/SIGNING.md)
-- [Troubleshooting](https://github.com/qusaykhadour/deepai-code-remote/blob/main/docs/TROUBLESHOOTING.md)
-- [Changelog](https://github.com/qusaykhadour/deepai-code-remote/blob/main/CHANGELOG.md)
+2. Start the bridge with `start.bat` and scan the QR from the app.
+3. Keep the bridge terminal open while you use the workspace.

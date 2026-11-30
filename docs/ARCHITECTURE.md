@@ -53,7 +53,7 @@ Quick Tunnel URLs change when the tunnel restarts. The bridge refreshes the QR a
 
 ## WebView compatibility layer
 
-Version 2.1.2 fixes a real Android WebView failure mode observed on a physical device:
+Version 2.1.2 fixed a real Android WebView failure mode observed on a physical device:
 
 - `window.innerHeight` was `705`, while `100vh`, `100dvh`, `100svh`, and `100lvh` all resolved to `0`.
 - `html`, `body`, `#root`, the `h-dvh` shell, and the chat pane collapsed to zero height.
@@ -65,6 +65,13 @@ The client now does two things before and after page load:
 2. Injects a small viewport repair script that applies explicit pixel heights to the root containers and keeps them in sync on resize, rotation, visual-viewport changes, and DOM updates.
 
 The bridge also normalizes legacy WebView user agents and removes contradictory `sec-ch-ua` client hints. This is defense in depth for older clients and for page code that inspects client hints.
+
+Version 2.2.0 adds a second, narrower compatibility layer for phone-sized layouts. It runs only below a `700px` viewport and does four things:
+
+1. Clamps menus and popovers to `92vw` and moves them back inside the viewport.
+2. Reserves space for the tab close button and truncates the title before it.
+3. Marks conversation paragraphs and list items with `dir="auto"`; code stays LTR.
+4. Reflows the compact composer so the active model name, permission mode, attachments when exposed, and branch controls remain visible.
 
 The repair is intentionally narrow. It does not rewrite application content, intercept messages, or inject credentials.
 

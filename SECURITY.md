@@ -2,12 +2,12 @@
 
 DeepAI Code Remote is a self-hosted bridge between an Android phone and a DeepAI Code desktop session. It is designed to keep the desktop session on the computer and expose only the authenticated bridge surface.
 
-This page describes the security posture of version 2.1.x. It does not claim an external audit, ISO certification, SOC 2 report, or a Google Play security certification.
+This page describes the security posture of version 2.2.x. It does not claim an external audit, ISO certification, SOC 2 report, or a Google Play security certification.
 
 ## Supported versions
 
-- **2.1.x** - security fixes and supported releases.
-- **2.0.x and older** - no longer supported; update to 2.1.2 or newer.
+- **2.2.x** - security fixes and supported releases.
+- **2.1.x and older** - no longer supported; update to 2.2.0 or newer.
 
 Security fixes are released on `main` and in a new patch tag. A previously published tag is never silently moved to different content.
 

@@ -7,7 +7,7 @@ Android builds and unit tests are authoritative on GitHub Actions. A local Gradl
 **Android unit tests**
 
 - `android-app/app/src/test/java/com/deepai/remote/data/PairingPayloadTest.kt` - pairing JSON, deep links, URL validation, and protocol handling.
-- `android-app/app/src/test/java/com/deepai/remote/ui/workspace/WebViewCompatibilityTest.kt` - Chrome user-agent normalization, Android version sanitization, and viewport repair markers.
+- `android-app/app/src/test/java/com/deepai/remote/ui/workspace/WebViewCompatibilityTest.kt` - Chrome user-agent normalization, Android version sanitization, viewport repair markers, and mobile overlay/composer markers.
 
 Run by the workflow with:
 
@@ -71,7 +71,20 @@ After applying the pixel-height repair:
 
 The WebSocket trace showed a `101` handshake and bidirectional RPC frames through the Cloudflare tunnel. The sponsored card endpoint returned `401`; that request is separate from chat layout and WebSocket health.
 
-These values are evidence for this release, not a substitute for the unit tests or the tagged CI run.
+These values are evidence for that release, not a substitute for the unit tests or the tagged CI run.
+
+## Live verification for 2.2.0
+
+The mobile repair was checked through Chrome DevTools Protocol at a `360x800` viewport before the release:
+
+- The thread actions menu was clamped from a right edge of `457px` back inside the `360px` viewport.
+- The thread details card measured `280px` wide inside the viewport.
+- The tab title ended before the `20px` close button; it no longer sat underneath it.
+- The active model label received about `186px` and displayed `DeepSeek V4.1 Flash 1017` beside `Max`.
+- Attachment, permission, model, and branch controls stayed inside the composer.
+- Arabic paragraphs received `dir="auto"`; code blocks remained LTR.
+
+These checks cover the layout changes in this release; they do not replace the tagged CI build or a physical-device smoke test.
 
 ## Manual test matrix
 
@@ -85,6 +98,8 @@ Run these before a feature release when the relevant device or network is availa
 | Tailscale | Disable Wi-Fi, use the tailnet address, and send a chat message. |
 | Cloud tunnel | Use the HTTPS route and confirm the status is not HTTP. |
 | Viewport | Rotate the phone, open and close the keyboard, and confirm the composer stays visible. |
+| Auto-hide | Wait 1.5 seconds after `Connected`, confirm the bars hide, then disconnect and confirm they return. |
+| Compact layout | At a 360px-wide viewport, open the thread menu and details card; confirm both stay on screen and the model name is visible. |
 | WebSocket | Send a message, receive a streamed response, and reconnect after backgrounding the app. |
 | Upload | Choose a file through the system picker and confirm it reaches the workspace. |
 | Download | Download a normal file and confirm it appears in Android Downloads. |

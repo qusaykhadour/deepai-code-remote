@@ -1,6 +1,6 @@
 {
   "name": "deepai-code-remote-bridge",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "private": true,
   "description": "Secure reverse proxy and tunnel that exposes the local DeepAI Code server to the Android app over HTTP and WebSocket.",
   "main": "server.js",

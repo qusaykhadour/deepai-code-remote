@@ -32,7 +32,7 @@ body:
     attributes:
       label: Android app version
       description: The version shown in the app or the release asset name.
-      placeholder: 2.1.2
+      placeholder: 2.2.0
     validations:
       required: true
   - type: input
@@ -40,7 +40,7 @@ body:
     attributes:
       label: Bridge version
       description: Shown by the bridge health response or release ZIP.
-      placeholder: 2.1.2
+      placeholder: 2.2.0
     validations:
       required: true
   - type: dropdown
