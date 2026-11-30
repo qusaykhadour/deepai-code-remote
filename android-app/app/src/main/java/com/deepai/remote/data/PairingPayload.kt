@@ -7,11 +7,11 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
 /**
- * The unified pairing document produced by desktop-bridge v2.1.0.
+ * The unified pairing document produced by desktop-bridge v2.1.1.
  *
  * New QR codes contain the bridge token and up to three routes to the same
  * authenticated workspace. The parser also accepts a deep link and keeps the
- * legacy Gist field so pairings saved by older versions remain readable.
+ * optional Gist recovery URL so pairings saved by older versions remain readable.
  */
 @Serializable
 data class PairingPayload(

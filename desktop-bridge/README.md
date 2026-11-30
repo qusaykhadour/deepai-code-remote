@@ -54,15 +54,17 @@ The QR contains JSON in this shape:
 ```json
 {
   "protocol": 3,
-  "version": "2.1.0",
+  "version": "2.1.1",
   "localUrl": "http://192.168.1.20:3774",
   "tailscaleUrl": "http://100.x.y.z:3774",
   "publicUrl": "https://example.trycloudflare.com",
+  "gistRawUrl": "https://gist.githubusercontent.com/user/id/raw/deepai-remote.json",
   "token": "<bridge token>"
 }
 ```
 
 `tailscaleUrl` and `publicUrl` may be empty when those routes are unavailable.
+`gistRawUrl` is present only when private-Gist recovery is configured and ready.
 
 In the Android app, scan the QR or paste the whole payload into the manual field.
 
@@ -106,6 +108,10 @@ It discovers a backend credential in this order:
 
 The backend cookie is held by the bridge and is never sent to the phone.
 
+Before reading the bearer token, the bridge asks the desktop to enable Network
+access and sets the server exposure mode to `network-accessible` when needed.
+This makes the integrated setup reachable without manual toggles.
+
 If the desktop app is closed or refuses CDP, the bridge shows a setup page instead of the workspace.
 
 Keep DeepAI Code open, and start it with the debug port when automatic discovery is needed.
@@ -115,7 +121,7 @@ Keep DeepAI Code open, and start it with the debug port when automatic discovery
 **`GET /__bridge/health`** is public and returns bridge status without secrets.
 
 ```json
-{"ok":true,"service":"deepai-code-remote","version":"2.1.0","backend":"ready","tunnel":false}
+{"ok":true,"service":"deepai-code-remote","version":"2.1.1","backend":"ready","tunnel":false,"recovery":"disabled"}
 ```
 
 **`GET /__bridge/connect`** serves the fragment-token pairing page.
@@ -150,6 +156,28 @@ The tunnel binary is downloaded on first use and restarted a limited number of t
 
 A new tunnel URL is printed in a new QR code when it becomes available.
 
+The last detected Tailscale URL and bridge port are kept in
+`.bridge-data/endpoints.json`. If Tailscale detection fails during a restart,
+the saved address is reused instead of dropping the route from the QR.
+
+## Endpoint recovery through a private Gist
+
+Set `GIST_TOKEN` to a GitHub token with the `gist` scope. If `GIST_ID` is
+empty, the bridge creates a private Gist on first start; otherwise it validates
+that the configured Gist is private and updates it.
+
+The recovery document contains only `protocol`, `version`, `localUrl`,
+`tailscaleUrl`, `publicUrl`, and `updatedAt`. It never contains the bridge
+token or a backend cookie.
+
+The QR then includes `gistRawUrl`. The Android app keeps using the saved
+routes first and fetches the Gist only after all of them fail. It validates
+the GitHub host, applies only valid URLs, and saves the updated route.
+
+Treat the raw Gist URL as a secret capability. It is stored under
+`.bridge-data/` and is never printed in logs. Revoke the GitHub token and
+re-pair if either the token or the Gist URL is exposed.
+
 ## Configuration
 
 Copy `.env.example` to `.env` to override defaults.
@@ -168,6 +196,10 @@ Copy `.env.example` to `.env` to override defaults.
 | `LAN_HOST` | auto | Override the LAN IPv4 address in the QR. |
 | `TAILSCALE_URL` | auto | Override the Tailscale URL in the QR. |
 | `TAILSCALE_IP` | auto | Tailscale IPv4 address override. |
+| `GIST_TOKEN` | empty | GitHub token with `gist` scope; enables recovery. |
+| `GIST_ID` | created | Private Gist ID; created automatically when empty. |
+| `GIST_FILENAME` | `deepai-remote.json` | Recovery document file name. |
+| `GIST_RAW_URL` | derived | Raw URL override for an existing private Gist. |
 | `SECRET_TOKEN` | generated | Bridge token, minimum 16 characters. |
 | `DEBUG` | off | Verbose diagnostic logs. Secrets are never logged. |
 
@@ -176,6 +208,8 @@ Copy `.env.example` to `.env` to override defaults.
 - Bind to `0.0.0.0` only on a trusted network, and use the tunnel for public access.
 - Do not forward port `3774` on your router.
 - Treat the QR and token like a password for the desktop session.
+- The private Gist contains routes only, but its raw URL still reveals the
+  tunnel and Tailscale addresses; keep it out of screenshots and issues.
 - Rotate by stopping the bridge, deleting `SECRET_TOKEN` from `.env`, and starting again; then re-pair every phone.
 - `.env`, `.bridge-data/`, logs, and `node_modules/` are ignored by Git.
 - Hidden autostart suppresses the QR; the token is not written to its log.
@@ -231,13 +265,22 @@ The backend session is not ready. Check the bridge terminal for `Desktop auth no
 
 **A new tunnel URL appears after a restart**
 
-Quick Tunnel URLs are temporary. Scan the new QR.
+Quick Tunnel URLs are temporary. Scan the new QR, or configure a private Gist
+so the app can recover the new route without rescanning.
+
+**The Gist route is not advertised**
+
+Check that `GIST_TOKEN` has the `gist` scope and that `GIST_ID`, if set, points
+to a private Gist. The bridge logs a warning without printing the token or raw
+URL; it retries setup every five minutes.
 
 ## Files
 
 - `server.js` - routing, pairing, QR, and process lifecycle.
-- `lib/backend-auth.js` - CDP discovery, token exchange, saved backend session.
+- `lib/backend-auth.js` - CDP discovery, Network access, token exchange, saved session.
 - `lib/proxy.js` - authenticated HTTP and WebSocket proxy.
+- `lib/gist.js` - private-Gist endpoint publisher.
+- `lib/endpoints.js` - stable Tailscale route persistence.
 - `lib/tunnel.js` - Cloudflare Quick Tunnel lifecycle.
 - `lib/pages.js` - pairing and setup pages.
 - `lib/net.js` - environment, LAN, and Tailscale helpers.

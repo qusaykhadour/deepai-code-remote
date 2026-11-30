@@ -36,6 +36,7 @@ fun AppRoot(viewModel: AppViewModel) {
         else -> WebWorkspaceScreen(
             pairing = savedPairing,
             onUnpair = viewModel::unpair,
+            onRecovered = viewModel::savePairing,
         )
     }
 }

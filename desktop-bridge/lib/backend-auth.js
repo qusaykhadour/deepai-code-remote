@@ -90,6 +90,7 @@ class BackendAuth {
     this.lastValidated = 0;
     this.pending = null;
     this.savedLoaded = false;
+    this.networkAccess = null;
     this.loadSavedSession();
   }
 
@@ -99,6 +100,7 @@ class BackendAuth {
       source: this.source,
       error: this.lastError,
       hasSession: Boolean(this.cookie),
+      networkAccess: this.networkAccess,
     };
   }
 
@@ -224,10 +226,107 @@ class BackendAuth {
       return rightScore - leftScore;
     });
     for (const target of pages.slice(0, 3)) {
+      await this.ensureNetworkAccess(target.webSocketDebuggerUrl);
       const token = await this.evaluateBearer(target.webSocketDebuggerUrl);
       if (token) return token;
     }
     return null;
+  }
+
+  /**
+   * The desktop exposes a Network access mode. A fresh install can leave it
+   * local-only, which makes the reverse proxy unreachable even when CDP and
+   * the bearer token are available. Enable it through the desktop bridge.
+   */
+  async ensureNetworkAccess(webSocketUrl) {
+    const expression = [
+      '(async () => {',
+      '  const bridge = window.desktopBridge;',
+      '  if (!bridge) return { error: "desktop-bridge-unavailable" };',
+      '  const result = { localEnabled: null, mode: null, changed: false, error: "" };',
+      '  try {',
+      '    const raw = await bridge.getLocalEnvironmentEnabled();',
+      '    result.localEnabled = typeof raw === "boolean" ? raw : Boolean(raw && (raw.enabled !== undefined ? raw.enabled : raw.value));',
+      '    if (!result.localEnabled) {',
+      '      await bridge.setLocalEnvironmentEnabled(true);',
+      '      result.changed = true;',
+      '      await new Promise((resolve) => setTimeout(resolve, 400));',
+      '      const after = await bridge.getLocalEnvironmentEnabled();',
+      '      result.localEnabled = typeof after === "boolean" ? after : Boolean(after && (after.enabled !== undefined ? after.enabled : after.value));',
+      '    }',
+      '  } catch (error) { result.error = String(error && error.message || error); }',
+      '  try {',
+      '    let exposure = await bridge.getServerExposureState();',
+      '    result.mode = exposure && exposure.mode ? String(exposure.mode) : null;',
+      '    if (result.mode !== "network-accessible") {',
+      '      await bridge.setServerExposureMode("network-accessible");',
+      '      result.changed = true;',
+      '      await new Promise((resolve) => setTimeout(resolve, 500));',
+      '      exposure = await bridge.getServerExposureState();',
+      '      result.mode = exposure && exposure.mode ? String(exposure.mode) : result.mode;',
+      '    }',
+      '  } catch (error) { result.error = (result.error ? result.error + "; " : "") + String(error && error.message || error); }',
+      '  return result;',
+      '})()',
+    ].join('\n');
+    const state = await this.evaluateExpression(webSocketUrl, expression);
+    if (!state || typeof state !== 'object') return null;
+    this.networkAccess = {
+      localEnabled: state.localEnabled === true,
+      mode: state.mode ? String(state.mode) : null,
+      error: state.error ? String(state.error) : null,
+    };
+    if (state.changed) {
+      this.log.success('Desktop Network access was enabled automatically.');
+    }
+    if (this.networkAccess.error) {
+      this.log.warn('Could not confirm desktop Network access: ' + this.networkAccess.error);
+    }
+    if (this.networkAccess.mode && this.networkAccess.mode !== 'network-accessible') {
+      this.log.warn('Desktop Network access is still set to ' + this.networkAccess.mode + '; the bridge may remain unreachable.');
+    }
+    return this.networkAccess;
+  }
+
+  evaluateExpression(webSocketUrl, expression) {
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer = null;
+      let socket = null;
+      const finish = function (value) {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        try { if (socket) socket.close(); } catch (error) { /* ignore */ }
+        resolve(value === undefined ? null : value);
+      };
+      try {
+        socket = new WebSocket(webSocketUrl, { handshakeTimeout: 5000 });
+        timer = setTimeout(function () { finish(null); }, 9000);
+        socket.on('open', function () {
+          socket.send(JSON.stringify({
+            id: 1,
+            method: 'Runtime.evaluate',
+            params: {
+              expression: expression,
+              awaitPromise: true,
+              returnByValue: true,
+            },
+          }));
+        });
+        socket.on('message', function (data) {
+          let message;
+          try { message = JSON.parse(String(data)); } catch (error) { return; }
+          if (!message || message.id !== 1) return;
+          if (message.error || (message.result && message.result.exceptionDetails)) return finish(null);
+          finish(message.result && message.result.result && message.result.result.value);
+        });
+        socket.on('error', function () { finish(null); });
+        socket.on('close', function () { finish(null); });
+      } catch (error) {
+        finish(null);
+      }
+    });
   }
 
   evaluateBearer(webSocketUrl) {

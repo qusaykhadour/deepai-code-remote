@@ -73,6 +73,9 @@ object NetworkPolicy {
         val url = raw.trim().toHttpUrlOrNull() ?: return false
         return url.scheme == "https" &&
             url.host.equals("gist.githubusercontent.com", ignoreCase = true) &&
+            url.port == 443 &&
+            url.username.isEmpty() &&
+            url.password.isEmpty() &&
             url.encodedPath.startsWith("/")
     }
 }

@@ -17,6 +17,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -27,6 +28,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,12 +40,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
@@ -67,9 +72,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,6 +97,7 @@ import com.deepai.remote.data.NetworkPolicy
 import com.deepai.remote.data.PairingPayload
 import com.deepai.remote.data.bridgeEndpoints
 import com.deepai.remote.network.EndpointProbe
+import com.deepai.remote.network.EndpointRecovery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -108,9 +116,13 @@ private enum class ConnectionStatus(val label: String) {
 fun WebWorkspaceScreen(
     pairing: PairingPayload,
     onUnpair: () -> Unit,
+    onRecovered: suspend (PairingPayload) -> String?,
 ) {
     val context = LocalContext.current
-    val endpoints = remember(pairing) { pairing.bridgeEndpoints() }
+    var endpoints by remember(pairing) { mutableStateOf(pairing.bridgeEndpoints()) }
+    var recoveryAttempted by remember(pairing) { mutableStateOf(false) }
+    var barsCollapsed by rememberSaveable { mutableStateOf(false) }
+    var renderGeneration by remember(pairing) { mutableStateOf(0) }
     var selected by remember(pairing) { mutableStateOf<BridgeEndpoint?>(null) }
     var status by remember(pairing) { mutableStateOf(ConnectionStatus.CONNECTING) }
     var detail by remember(pairing) { mutableStateOf("Finding your desktop") }
@@ -127,6 +139,7 @@ fun WebWorkspaceScreen(
 
     val currentFailed by rememberUpdatedState(failed)
     val currentStatus by rememberUpdatedState(status)
+    val currentOnRecovered by rememberUpdatedState(onRecovered)
 
     val fileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -167,7 +180,7 @@ fun WebWorkspaceScreen(
     }
 
     LaunchedEffect(pairing, retryNonce) {
-        if (endpoints.isEmpty()) {
+        if (endpoints.isEmpty() && pairing.gistRawUrl.isNullOrBlank()) {
             status = ConnectionStatus.OFFLINE
             detail = "This pairing has no usable address"
             failed = true
@@ -177,6 +190,41 @@ fun WebWorkspaceScreen(
         detail = "Checking available routes"
         val chosen = withContext(Dispatchers.IO) {
             EndpointProbe.choose(endpoints, avoidUrl)
+        }
+        if (chosen == null && !recoveryAttempted && !pairing.gistRawUrl.isNullOrBlank()) {
+            recoveryAttempted = true
+            status = ConnectionStatus.RECONNECTING
+            detail = "Fetching the updated route"
+            val recovered = withContext(Dispatchers.IO) { EndpointRecovery.recover(pairing) }
+            if (recovered != null) {
+                val recoveredEndpoints = recovered.bridgeEndpoints()
+                val previousEndpoints = endpoints
+                val freshEndpoints = recoveredEndpoints.filter { candidate ->
+                    previousEndpoints.none { it.url == candidate.url }
+                }
+                val recoveredChoice = withContext(Dispatchers.IO) {
+                    EndpointProbe.choose(freshEndpoints.ifEmpty { recoveredEndpoints }, avoidUrl)
+                }
+                endpoints = recoveredEndpoints
+                if (recoveredChoice != null) {
+                    selected = recoveredChoice
+                    loadNonce++
+                    failed = false
+                    status = ConnectionStatus.CONNECTING
+                    detail = "Updated route recovered"
+                    val saveError = currentOnRecovered(recovered)
+                    if (saveError != null) {
+                        detail = "Using the new route; it could not be saved"
+                    }
+                    return@LaunchedEffect
+                }
+                currentOnRecovered(recovered)
+                failed = true
+                status = ConnectionStatus.OFFLINE
+                detail = "Recovered route is not reachable yet"
+                scheduleRetry()
+                return@LaunchedEffect
+            }
         }
         if (chosen == null) {
             failed = true
@@ -233,13 +281,10 @@ fun WebWorkspaceScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val latestWebView by rememberUpdatedState(webView)
     val latestFileCallback by rememberUpdatedState(fileCallback)
     DisposableEffect(Unit) {
         onDispose {
             latestFileCallback?.onReceiveValue(null)
-            latestWebView?.stopLoading()
-            latestWebView?.destroy()
         }
     }
 
@@ -260,6 +305,7 @@ fun WebWorkspaceScreen(
 
     Scaffold(
         topBar = {
+            AnimatedVisibility(visible = !barsCollapsed) {
             Column {
                 TopAppBar(
                     title = {
@@ -277,6 +323,9 @@ fun WebWorkspaceScreen(
                         }
                     },
                     actions = {
+                        IconButton(onClick = { barsCollapsed = true }) {
+                            Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Hide toolbar")
+                        }
                         IconButton(onClick = {
                             failed = false
                             avoidUrl = null
@@ -371,6 +420,7 @@ fun WebWorkspaceScreen(
                     }
                 }
             }
+            }
         },
     ) { innerPadding ->
         Box(
@@ -382,6 +432,7 @@ fun WebWorkspaceScreen(
         ) {
             val endpoint = selected
             if (endpoint != null) {
+                key(endpoint.url, renderGeneration) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { viewContext ->
@@ -407,23 +458,27 @@ fun WebWorkspaceScreen(
                             }
                             CookieManager.getInstance().apply {
                                 setAcceptCookie(true)
-                                setAcceptThirdPartyCookies(hostView, false)
+                                setAcceptThirdPartyCookies(hostView, true)
                             }
                             WebView.setWebContentsDebuggingEnabled(false)
 
+                            var pageHadError = false
                             webViewClient = object : WebViewClient() {
                                 override fun onPageStarted(
                                     view: WebView?,
                                     url: String?,
                                     favicon: android.graphics.Bitmap?,
                                 ) {
+                                    pageHadError = false
                                     failed = false
                                     status = ConnectionStatus.CONNECTING
                                     detail = "Loading workspace"
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
-                                    if (url?.contains("/__bridge/connect") == true) {
+                                    if (pageHadError) return
+                                    if (url.isNullOrBlank() || url == "about:blank") return
+                                    if (url.contains("/__bridge/connect")) {
                                         detail = "Verifying pairing"
                                         status = ConnectionStatus.CONNECTING
                                     } else {
@@ -439,6 +494,7 @@ fun WebWorkspaceScreen(
                                     error: WebResourceError?,
                                 ) {
                                     if (request?.isForMainFrame == true) {
+                                        pageHadError = true
                                         mainFrameError(error?.description?.toString() ?: "Connection failed")
                                     }
                                 }
@@ -449,6 +505,7 @@ fun WebWorkspaceScreen(
                                     errorResponse: android.webkit.WebResourceResponse?,
                                 ) {
                                     if (request?.isForMainFrame == true) {
+                                        pageHadError = true
                                         val code = errorResponse?.statusCode ?: 0
                                         mainFrameError("Bridge returned HTTP $code")
                                     }
@@ -459,8 +516,26 @@ fun WebWorkspaceScreen(
                                     handler: SslErrorHandler?,
                                     error: android.net.http.SslError?,
                                 ) {
+                                    pageHadError = true
                                     handler?.cancel()
                                     mainFrameError("The bridge certificate is not trusted")
+                                }
+
+                                override fun onRenderProcessGone(
+                                    view: WebView?,
+                                    goneDetail: RenderProcessGoneDetail?,
+                                ): Boolean {
+                                    if (webView === view) {
+                                        webView = null
+                                        pageHadError = true
+                                        failed = true
+                                        status = ConnectionStatus.OFFLINE
+                                        detail = "Workspace renderer restarted"
+                                        avoidUrl = null
+                                        renderGeneration++
+                                        retryNonce++
+                                    }
+                                    return true
                                 }
 
                                 override fun shouldOverrideUrlLoading(
@@ -572,7 +647,13 @@ fun WebWorkspaceScreen(
                             view.loadUrl(connectUrl(endpoint))
                         }
                     },
+                    onRelease = { view ->
+                        if (webView === view) webView = null
+                        runCatching { view.stopLoading() }
+                        runCatching { view.destroy() }
+                    },
                 )
+                }
             } else if (status == ConnectionStatus.OFFLINE) {
                 OfflinePanel(
                     detail = detail,
@@ -585,6 +666,21 @@ fun WebWorkspaceScreen(
                 )
             } else {
                 ConnectingPanel(detail = detail)
+            }
+            if (barsCollapsed) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(8.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                    tonalElevation = 3.dp,
+                ) {
+                    IconButton(onClick = { barsCollapsed = false }) {
+                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Show toolbar")
+                    }
+                }
             }
         }
     }

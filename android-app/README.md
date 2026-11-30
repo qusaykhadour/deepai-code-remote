@@ -12,7 +12,9 @@ a hardened WebView. It is not a reimplementation of the desktop chat UI.
   healthy bridge.
 - Renders the complete desktop workspace with JavaScript, cookies, uploads,
   downloads, and WebSockets enabled.
-- Shows the active route and connection state in a compact status bar.
+- Enables third-party cookies for the proxied workspace and recreates the
+  WebView after a renderer crash.
+- Shows the active route and connection state in a compact, collapsible status bar.
 - Reconnects automatically after a dropped page or a network change.
 - Remembers the pairing across restarts; the token is encrypted with Android
   Keystore.
@@ -44,10 +46,11 @@ The QR payload contains:
 ```json
 {
   "protocol": 3,
-  "version": "2.1.0",
+  "version": "2.1.1",
   "localUrl": "http://192.168.1.20:3774",
   "tailscaleUrl": "http://100.x.y.z:3774",
   "publicUrl": "https://example.trycloudflare.com",
+  "gistRawUrl": "https://gist.githubusercontent.com/user/id/raw/deepai-remote.json",
   "token": "<bridge token>"
 }
 ```
@@ -68,6 +71,11 @@ Each saved route is checked through `GET /__bridge/health` in parallel:
 
 The first healthy route is loaded. A failed page marks that route as avoided
 and retries the remaining routes.
+
+When every saved route fails and the QR contains `gistRawUrl`, the app fetches
+the private recovery document once, accepts only `https://gist.githubusercontent.com`
+URLs, merges the fresh routes, and saves them encrypted. The Gist document
+never contains the bridge token.
 
 ## How the workspace is loaded
 
@@ -93,6 +101,8 @@ backend session; the phone never receives it.
 - Cleartext allowed only for private LAN, localhost, and Tailscale addresses.
 - TLS certificate errors are never bypassed.
 - Mixed content is blocked.
+- Third-party cookies are accepted only inside the locked-down workspace WebView.
+- The private-Gist recovery fetch sends no bridge token and uses strict timeouts.
 - External links are limited to `mailto`, `tel`, and `sms`; other schemes are
   ignored.
 - WebView debugging is disabled in the app build.
@@ -118,7 +128,7 @@ Actions.
 The workflow is `.github/workflows/android-release.yml`. It runs on pushes to
 `main`, on version tags, and manually.
 
-For a release, push a tag such as `v2.1.0`; the workflow runs unit tests, builds
+For a release, push a tag such as `v2.1.1`; the workflow runs unit tests, builds
 `app-debug.apk` and `app-release.aab`, creates
 `deepai-desktop-bridge.zip`, and attaches all three files to the GitHub
 Release.
@@ -140,6 +150,7 @@ Never commit a keystore or its passwords.
 - `data/BridgeEndpoint.kt` — ordered local, Tailscale, and cloud routes.
 - `data/NetworkPolicy.kt` — private-address and HTTPS rules.
 - `network/EndpointProbe.kt` — parallel health checks.
+- `network/EndpointRecovery.kt` — validated private-Gist route recovery.
 - `ui/pairing/` — QR scanner, manual entry, permissions, and privacy dialog.
 - `ui/workspace/WebWorkspaceScreen.kt` — WebView, upload/download, status,
   reconnect, and unpair.
@@ -163,7 +174,8 @@ Restart DeepAI Code with the debug port and restart `start.bat`.
 
 **The cloud route stopped working.**
 
-Quick Tunnel URLs change on restart. Scan the new QR code.
+Quick Tunnel URLs change on restart. Scan the new QR code, or configure a
+private Gist on the bridge so the app can recover the new route automatically.
 
 **A file will not download.**
 

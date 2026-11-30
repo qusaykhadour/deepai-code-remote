@@ -8,6 +8,8 @@ const crypto = require('node:crypto');
 const qrcode = require('qrcode-terminal');
 const { BackendAuth, parseCredentialValue } = require('./lib/backend-auth');
 const { createBridgeProxy } = require('./lib/proxy');
+const { GistPublisher, buildRecoveryDocument } = require('./lib/gist');
+const { loadStableTailscale, saveStableTailscale } = require('./lib/endpoints');
 const { startTunnel } = require('./lib/tunnel');
 const { landingPage, connectPage, setupPage, pairingPage } = require('./lib/pages');
 const { paint, C, info, success, warn, failure, debug } = require('./lib/log');
@@ -16,7 +18,7 @@ const {
   pickLanAddress, detectTailscaleAddress, baseUrlFor, isHttpsRequest,
 } = require('./lib/net');
 
-const VERSION = '2.1.0';
+const VERSION = '2.1.1';
 const PROTOCOL = 3;
 const ROOT = __dirname;
 const ENV_FILE = path.join(ROOT, '.env');
@@ -90,7 +92,8 @@ function printHelp() {
   console.log('');
   console.log('Environment: PORT, HOST, BACKEND_URL, SECRET_TOKEN, DEEPAI_BACKEND_TOKEN,');
   console.log('DEEPAI_PAIRING_LINK, AUTO_DISCOVER_BACKEND, ENABLE_TUNNEL, LAN_HOST,');
-  console.log('TAILSCALE_URL, TAILSCALE_IP, CDP_URL, DEBUG.');
+  console.log('TAILSCALE_URL, TAILSCALE_IP, CDP_URL, GIST_ID, GIST_TOKEN, GIST_FILENAME,');
+  console.log('GIST_RAW_URL, DEBUG.');
   console.log('');
 }
 
@@ -263,6 +266,7 @@ async function main() {
   const sessionValue = crypto.createHmac('sha256', token).update('deepai-bridge-session-v1').digest('base64url');
 
   const localUrl = baseUrlFor(pickLanAddress(cli.lanHost || process.env.LAN_HOST), port);
+  const stableTailscaleUrl = loadStableTailscale(ROOT, port);
   let tailscaleUrl = '';
   const tailscaleOverride = cli.tailscaleUrl || process.env.TAILSCALE_URL || '';
   if (tailscaleOverride) {
@@ -270,7 +274,9 @@ async function main() {
   } else {
     const tailscaleAddress = detectTailscaleAddress();
     if (tailscaleAddress) tailscaleUrl = baseUrlFor(tailscaleAddress, port);
+    else if (stableTailscaleUrl) tailscaleUrl = stableTailscaleUrl;
   }
+  if (tailscaleUrl) saveStableTailscale(ROOT, port, tailscaleUrl);
   let publicUrl = '';
 
   const auth = new BackendAuth({
@@ -289,6 +295,17 @@ async function main() {
     isHttps: isHttpsRequest,
     log: { warn },
   });
+  const gist = new GistPublisher({
+    gistId: process.env.GIST_ID,
+    token: process.env.GIST_TOKEN,
+    filename: process.env.GIST_FILENAME,
+    rawUrl: process.env.GIST_RAW_URL,
+    baseDir: ROOT,
+    log: { debug, warn, success },
+  });
+  if (process.env.GIST_ID && !process.env.GIST_TOKEN) {
+    warn('GIST_ID is set without GIST_TOKEN; endpoint recovery is disabled.');
+  }
 
   let lastAuthAttempt = 0;
   async function ensureBackend() {
@@ -342,8 +359,25 @@ async function main() {
       localUrl: localUrl,
       tailscaleUrl: tailscaleUrl || '',
       publicUrl: publicUrl || '',
+      gistRawUrl: gist.ready ? (gist.rawUrl || '') : '',
       token: token,
     };
+  }
+
+  async function publishEndpoints() {
+    if (!gist.enabled) return false;
+    if (!gist.ready) return false;
+    try {
+      return await gist.publish(buildRecoveryDocument({
+        version: VERSION,
+        localUrl: localUrl,
+        tailscaleUrl: tailscaleUrl || '',
+        publicUrl: publicUrl || '',
+      }));
+    } catch (error) {
+      warn('Could not publish the endpoint recovery document.');
+      return false;
+    }
   }
 
   let pairingTimer = null;
@@ -355,6 +389,7 @@ async function main() {
       console.log(paint(C.dim, 'Local Wi-Fi   ') + localUrl);
       console.log(paint(C.dim, 'Tailscale VPN ') + (tailscaleUrl || 'not detected'));
       console.log(paint(C.dim, 'Cloud Tunnel  ') + (publicUrl || (tunnelEnabled ? 'starting...' : 'disabled')));
+      console.log(paint(C.dim, 'Route recovery  ') + (gist.ready ? 'ready' : (gist.enabled ? 'starting...' : 'disabled')));
       console.log('');
       return;
     }
@@ -366,6 +401,7 @@ async function main() {
       console.log(paint(C.dim, 'Local Wi-Fi   ') + localUrl);
       console.log(paint(C.dim, 'Tailscale VPN ') + (tailscaleUrl || 'not detected'));
       console.log(paint(C.dim, 'Cloud Tunnel  ') + (publicUrl || (tunnelEnabled ? 'starting...' : 'disabled')));
+      console.log(paint(C.dim, 'Route recovery  ') + (gist.ready ? 'ready' : (gist.enabled ? 'starting...' : 'disabled')));
       console.log(paint(C.dim, 'Desktop auth  ') + (auth.ready ? 'ready' : 'not ready - see warnings'));
       console.log(paint(C.dim, 'Security token is embedded in the QR; it is not printed above.'));
       console.log('');
@@ -384,6 +420,7 @@ async function main() {
     if (!next) {
       if (publicUrl) warn('The public tunnel is offline; local and Tailscale access remain available.');
       publicUrl = '';
+      void publishEndpoints();
       schedulePairing();
       return;
     }
@@ -392,6 +429,7 @@ async function main() {
       if (parsed.protocol !== 'https:') throw new Error('not https');
       publicUrl = parsed.origin;
       success('Cloud tunnel is ready: ' + publicUrl);
+      void publishEndpoints();
       schedulePairing();
     } catch (error) {
       warn('Ignoring an invalid public tunnel URL.');
@@ -460,6 +498,7 @@ async function main() {
           version: VERSION,
           backend: auth.ready ? 'ready' : 'pairing',
           tunnel: Boolean(publicUrl),
+          recovery: gist.ready ? 'ready' : (gist.enabled ? 'starting' : 'disabled'),
         });
         return;
       }
@@ -554,20 +593,58 @@ async function main() {
   const tunnel = tunnelEnabled ? startTunnel({ port: port, onUrl: onTunnelUrl, log: { info, warn, debug } }) : null;
   if (!tunnelEnabled) info('Cloud tunnel is disabled; local and Tailscale access are still available.');
 
-  try {
-    await Promise.race([
-      auth.ensure(true),
-      new Promise(function (resolve) { setTimeout(resolve, Math.min(12000, tunnelWaitMs)); }),
-    ]);
-  } catch (error) {
+  const authAttempt = auth.ensure(true).then(function (ready) {
+    if (ready) schedulePairing();
+  }).catch(function () {
     // The setup page and auto-discovery retries explain the next step.
+  });
+  await Promise.race([
+    authAttempt,
+    new Promise(function (resolve) { setTimeout(resolve, Math.min(12000, tunnelWaitMs)); }),
+  ]);
+  if (gist.enabled) {
+    const initialized = await gist.initialize(buildRecoveryDocument({
+      version: VERSION,
+      localUrl: localUrl,
+      tailscaleUrl: tailscaleUrl || '',
+      publicUrl: publicUrl || '',
+    }));
+    if (initialized) await publishEndpoints();
   }
   schedulePairing();
 
   const retry = setInterval(function () {
-    if (!auth.ready) auth.ensure().catch(function () { /* rate-limited by warnings */ });
+    if (auth.ready) return;
+    auth.ensure().then(function (ready) {
+      if (ready) schedulePairing();
+    }).catch(function () { /* rate-limited by warnings */ });
   }, 60000);
   retry.unref();
+
+  // Revalidate before a saved browser session can silently expire. A valid
+  // cookie is kept; an expired cookie is minted again through local CDP.
+  const refresh = setInterval(function () {
+    auth.ensure(true).catch(function () { /* retry interval above handles it */ });
+  }, 4 * 60 * 1000);
+  refresh.unref();
+
+  let gistRetrying = false;
+  const gistRetry = setInterval(async function () {
+    if (!gist.enabled || gist.ready || gistRetrying) return;
+    gistRetrying = true;
+    try {
+      if (await gist.initialize(buildRecoveryDocument({
+        version: VERSION,
+        localUrl: localUrl,
+        tailscaleUrl: tailscaleUrl || '',
+        publicUrl: publicUrl || '',
+      }))) await publishEndpoints();
+      if (gist.ready) schedulePairing();
+    } finally {
+      gistRetrying = false;
+    }
+  }, 5 * 60 * 1000);
+  gistRetry.unref();
 
   let stopping = false;
   function shutdown(signal) {
@@ -575,6 +652,9 @@ async function main() {
     stopping = true;
     info('Stopping (' + signal + ')...');
     clearInterval(retry);
+    clearInterval(refresh);
+    clearInterval(gistRetry);
+    gist.close();
     if (pairingTimer) clearTimeout(pairingTimer);
     if (tunnel) tunnel.stop();
     proxy.close();

@@ -4,7 +4,7 @@ DeepAI Code Remote is a self-hosted Android client and desktop bridge for the
 DeepAI Code desktop app. This policy describes the Android app and the bridge
 in this repository.
 
-Last updated: 2026-11-29
+Last updated: 2026-11-30
 
 Public copy: https://gist.github.com/qusaykhadour/0361cf29cc20126873fd1e52d90e775b
 
@@ -22,13 +22,14 @@ Public copy: https://gist.github.com/qusaykhadour/0361cf29cc20126873fd1e52d90e77
 The app stores:
 
 - the bridge local, Tailscale, and public URLs;
+- the optional private-Gist recovery URL when it is present in the QR code;
 - the bridge pairing token, encrypted with AES-256-GCM using a non-exportable
   Android Keystore key.
 
 The token ciphertext is kept in Preferences DataStore. Android backup is
 disabled, so these values are not copied into cloud backups. Unpairing removes
-the saved endpoints, the encrypted token, and the bridge WebView cookies and
-site data.
+the saved endpoints, the recovery URL, the encrypted token, and the bridge
+WebView cookies and site data.
 
 The WebView can retain workspace site data, cache, and the bridge session cookie
 while you are paired, including content you create in the workspace. This data
@@ -50,6 +51,10 @@ traffic to the local DeepAI Code server and does not operate a central relay.
 The desktop backend session cookie is held by the bridge and is not sent to
 the phone.
 
+If endpoint recovery is configured, the app fetches a private Gist from
+GitHub. That request contains no bridge token, but GitHub receives the request
+and its network metadata. The Gist contains only route URLs.
+
 ## Camera
 
 The camera is used only to scan the pairing QR code. A rationale is shown
@@ -65,8 +70,10 @@ uploaded or stored by this app.
 - Public access uses HTTPS and WSS through a Cloudflare Quick Tunnel.
 - Cloudflare and your network operator may process connection metadata under
   their own policies. This project does not receive that data.
-- The app connects only to the bridge URL you paired with. The DeepAI Code
-  desktop app may contact DeepAI services under its own privacy policy.
+- The app connects only to the bridge URL you paired with, plus the optional
+  private Gist when all saved routes fail.
+- The DeepAI Code desktop app may contact DeepAI services under its own
+  privacy policy.
 
 ## Files and downloads
 

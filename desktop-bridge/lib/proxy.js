@@ -53,6 +53,7 @@ function createBridgeProxy(options) {
   function prepare(proxyRequest, request) {
     proxyRequest.setHeader('cookie', mergeCookies(request.headers.cookie, auth.cookie, bridgeCookieName));
     proxyRequest.setHeader('origin', backendOrigin);
+    proxyRequest.setHeader('host', backendHost);
     const referer = request.headers.referer;
     if (referer) {
       try {
@@ -72,7 +73,6 @@ function createBridgeProxy(options) {
 
   proxy.on('proxyReqWs', function (proxyRequest, request) {
     prepare(proxyRequest, request);
-    proxyRequest.setHeader('host', backendHost);
   });
 
   proxy.on('proxyRes', function (proxyResponse) {

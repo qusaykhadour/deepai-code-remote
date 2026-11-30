@@ -37,14 +37,18 @@ The Android app scans one QR code, stores the pairing secret in Android Keystore
 
 There is no account, no project relay, no analytics, and no copy of your chat on the phone.
 
-## v2.1.0
+## v2.1.1
 
 ### Android
 
 - Full native WebView workspace with desktop layout and dark theme.
 - WebSocket support, file uploads, downloads, and normal in-app navigation.
+- Third-party cookies enabled so the proxied workspace keeps its session.
+- Collapsible top bar, renderer-crash recovery, and protection against false
+  `Connected` states after a page error.
 - Connection status bar with `Local Wi-Fi`, `Tailscale VPN`, and `Cloud Tunnel` modes.
 - Smart endpoint fallback with health checks and automatic reconnect after network or tunnel changes.
+- Optional private-Gist recovery when every saved route fails.
 - Unified QR pairing with encrypted token storage and a manual pairing-link fallback.
 - Official DeepAI Code launcher icon and adaptive icon.
 - `targetSdk 35`, camera rationale, in-app privacy policy, and no tracking SDK.
@@ -52,9 +56,12 @@ There is no account, no project relay, no analytics, and no copy of your chat on
 ### Desktop bridge
 
 - Authenticated HTTP and WebSocket reverse proxy for the real DeepAI Code server.
+- Exact backend `Origin` and `Host` headers, with cookies forwarded both ways.
 - One-time browser pairing, HttpOnly bridge session, and rate-limited token checks.
 - Local, Tailscale, and Cloudflare Quick Tunnel addresses in a single QR payload.
-- Automatic backend session discovery over the local CDP port.
+- Stable Tailscale address kept in `.bridge-data/endpoints.json` across restarts.
+- Optional private Gist that publishes fresh routes without scanning a new QR.
+- Automatic backend session discovery and Network access enablement over local CDP.
 - Hidden Windows autostart, log file, and one-command `start.bat`.
 
 ## Architecture
@@ -121,7 +128,8 @@ Android back navigation follows the WebView history before leaving the workspace
 
 **Cloud Tunnel** uses a Cloudflare Quick Tunnel over HTTPS and WSS. The URL is unlisted but not secret, so the bridge session still protects every request.
 
-The QR payload contains `localUrl`, `tailscaleUrl`, `publicUrl`, and the bridge token.
+The QR payload contains `localUrl`, `tailscaleUrl`, `publicUrl`, an optional
+`gistRawUrl`, and the bridge token.
 
 The token is never added to a URL query string. The connect page receives it in the URL fragment, then exchanges it for an HttpOnly session cookie.
 
@@ -137,6 +145,9 @@ Common settings:
 - `ENABLE_TUNNEL` - set `false` for LAN and Tailscale only.
 - `SECRET_TOKEN` - generated automatically; set it only for a stable token.
 - `LAN_HOST` or `TAILSCALE_URL` - optional address overrides.
+- `GIST_ID` and `GIST_TOKEN` - optional private-Gist endpoint recovery.
+- `GIST_FILENAME` - recovery document name, default `deepai-remote.json`.
+- `GIST_RAW_URL` - optional raw URL override for an existing private Gist.
 
 See the [bridge guide](desktop-bridge/README.md) for the complete reference.
 
@@ -158,7 +169,9 @@ Remove both shortcuts with `uninstall-autostart.bat`.
 
 For unattended use, keep the computer awake, keep DeepAI Code signed in, and prefer Tailscale for a stable private address.
 
-Quick Tunnel URLs change when the tunnel restarts; scan a fresh QR after a restart.
+Quick Tunnel URLs change when the tunnel restarts. The bridge refreshes its QR
+and, when configured, its private Gist automatically. The app fetches that Gist
+only after every saved route fails, then saves the new route.
 
 ## Security and privacy
 
@@ -167,6 +180,8 @@ Quick Tunnel URLs change when the tunnel restarts; scan a fresh QR after a resta
 - Backend session cookies are held by the bridge and are never sent to the phone.
 - Plain HTTP is used only on LAN and Tailscale; public access goes through HTTPS and WSS.
 - The pairing token is encrypted with a non-exportable Android Keystore key.
+- The optional Gist contains only route URLs and never the bridge token;
+  its raw URL is a secret capability stored locally.
 - No analytics, advertising, crash reporting, or chat database on the phone.
 - Camera frames are decoded on-device with ML Kit and are never uploaded.
 
@@ -184,6 +199,8 @@ Local bridge checks:
 node --check desktop-bridge/server.js
 node --check desktop-bridge/lib/backend-auth.js
 node --check desktop-bridge/lib/proxy.js
+node --check desktop-bridge/lib/gist.js
+node --check desktop-bridge/lib/endpoints.js
 node --check desktop-bridge/lib/tunnel.js
 node --check desktop-bridge/lib/pages.js
 node --check desktop-bridge/lib/net.js

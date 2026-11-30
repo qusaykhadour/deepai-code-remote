@@ -39,8 +39,9 @@ fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
             ) {
                 PolicySection(
                     title = "What the app stores",
-                    body = "The bridge addresses and an encrypted pairing token are saved on this " +
-                        "phone. The token is encrypted with a key held by Android Keystore. " +
+                    body = "The bridge addresses, an optional recovery URL, and an encrypted pairing " +
+                        "token are saved on this phone. The token is encrypted with a key held by " +
+                        "Android Keystore. " +
                         "The WebView keeps the bridge session cookie and normal site data for the " +
                         "workspace while you are paired. Unpairing clears cookies, site data, " +
                         "cache, history, and form data.",
@@ -50,6 +51,12 @@ fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
                     body = "Chat text, uploads, downloads, and workspace traffic go only to the " +
                         "desktop bridge you paired with. The camera is used only for the pairing " +
                         "QR code and frames are processed on-device by ML Kit.",
+                )
+                PolicySection(
+                    title = "Route recovery",
+                    body = "If the bridge provides a private-Gist recovery URL, the app requests " +
+                        "it from GitHub only after every saved route fails. The request contains no " +
+                        "bridge token, and the Gist stores only route addresses.",
                 )
                 PolicySection(
                     title = "Cloud tunnel",

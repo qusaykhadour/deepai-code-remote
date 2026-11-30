@@ -113,6 +113,14 @@ class PairingPayloadTest {
         ).normalized()
         assertNotNull(invalid)
         assertNull(invalid!!.gistRawUrl)
+
+        val credentialed = PairingPayload(
+            localUrl = "http://deepai.local:8080",
+            gistRawUrl = "https://user:pass@gist.githubusercontent.com/user/id/raw/pairing.json",
+            token = testValue,
+        ).normalized()
+        assertNotNull(credentialed)
+        assertNull(credentialed!!.gistRawUrl)
     }
 
     @Test
