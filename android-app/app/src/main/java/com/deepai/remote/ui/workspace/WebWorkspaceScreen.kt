@@ -455,6 +455,10 @@ fun WebWorkspaceScreen(
                                 displayZoomControls = false
                                 useWideViewPort = true
                                 loadWithOverviewMode = false
+                                userAgentString = standardChromeUserAgent(
+                                    WebSettings.getDefaultUserAgent(viewContext),
+                                    Build.VERSION.RELEASE,
+                                )
                             }
                             CookieManager.getInstance().apply {
                                 setAcceptCookie(true)
@@ -475,9 +479,14 @@ fun WebWorkspaceScreen(
                                     detail = "Loading workspace"
                                 }
 
+                                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                                    installViewportRepair(view)
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     if (pageHadError) return
                                     if (url.isNullOrBlank() || url == "about:blank") return
+                                    installViewportRepair(view)
                                     if (url.contains("/__bridge/connect")) {
                                         detail = "Verifying pairing"
                                         status = ConnectionStatus.CONNECTING
@@ -703,6 +712,11 @@ fun WebWorkspaceScreen(
             },
         )
     }
+}
+
+private fun installViewportRepair(view: WebView?) {
+    view ?: return
+    view.evaluateJavascript(viewportRepairScript(), null)
 }
 
 @Composable

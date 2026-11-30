@@ -46,7 +46,7 @@ The QR payload contains:
 ```json
 {
   "protocol": 3,
-  "version": "2.1.1",
+  "version": "2.1.2",
   "localUrl": "http://192.168.1.20:3774",
   "tailscaleUrl": "http://100.x.y.z:3774",
   "publicUrl": "https://example.trycloudflare.com",
@@ -128,7 +128,7 @@ Actions.
 The workflow is `.github/workflows/android-release.yml`. It runs on pushes to
 `main`, on version tags, and manually.
 
-For a release, push a tag such as `v2.1.1`; the workflow runs unit tests, builds
+For a release, push a tag such as `v2.1.2`; the workflow runs unit tests, builds
 `app-debug.apk` and `app-release.aab`, creates
 `deepai-desktop-bridge.zip`, and attaches all three files to the GitHub
 Release.

@@ -37,11 +37,14 @@ The Android app scans one QR code, stores the pairing secret in Android Keystore
 
 There is no account, no project relay, no analytics, and no copy of your chat on the phone.
 
-## v2.1.1
+## v2.1.2
 
 ### Android
 
 - Full native WebView workspace with desktop layout and dark theme.
+- Standard Android Chrome user agent instead of the WebView `wv` identity.
+- Pixel-height viewport fallback when a WebView reports every CSS `vh`/`dvh`
+  unit as zero and collapses the workspace to a black panel.
 - WebSocket support, file uploads, downloads, and normal in-app navigation.
 - Third-party cookies enabled so the proxied workspace keeps its session.
 - Collapsible top bar, renderer-crash recovery, and protection against false
@@ -56,6 +59,7 @@ There is no account, no project relay, no analytics, and no copy of your chat on
 ### Desktop bridge
 
 - Authenticated HTTP and WebSocket reverse proxy for the real DeepAI Code server.
+- Legacy WebView user agents are normalized before they reach the backend.
 - Exact backend `Origin` and `Host` headers, with cookies forwarded both ways.
 - One-time browser pairing, HttpOnly bridge session, and rate-limited token checks.
 - Local, Tailscale, and Cloudflare Quick Tunnel addresses in a single QR payload.

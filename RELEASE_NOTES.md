@@ -1,45 +1,53 @@
-# DeepAI Code Remote 2.1.1
+# DeepAI Code Remote 2.1.2
 
-This release tightens the zero-config pairing flow and repairs the remaining
-reasons the Android workspace could open black or ask for authentication.
+This release fixes the live black workspace panel on Android and presents the
+WebView as regular Chrome instead of an embedded `wv` browser.
+
+## Root cause
+
+Live Chrome DevTools Protocol inspection on the phone showed:
+
+- `window.innerHeight` was `705`, but every CSS viewport unit
+  (`vh`, `dvh`, `svh`, and `lvh`) resolved to `0`.
+- `html`, `body`, `#root`, and the `h-dvh` workspace shell therefore had
+  zero height, while the web titlebar stayed visible over a black surface.
+- The WebView user agent still contained `; wv` and `Version/4.0`.
+
+## Android highlights
+
+- A standard Android Chrome user agent replaces the WebView identity.
+- A small page script sets an explicit pixel viewport height and keeps it in
+  sync on resize, rotation, keyboard changes, and DOM updates.
+- The repair targets `html`, `body`, `#root`, `h-dvh`, and `min-h-svh`
+  containers, so the chat pane and composer receive a real height.
+- Third-party cookies, renderer-crash recovery, collapsible top bar, endpoint
+  fallback, and private-Gist recovery remain unchanged.
+
+## Bridge highlights
+
+- Legacy WebView user agents are normalized before proxying to the desktop.
+- Contradictory `sec-ch-ua` client hints are removed when normalizing.
+- The bridge still forwards exact backend `Origin` and `Host` headers, merges
+  cookies, and proxies HTTP and WebSocket traffic in both directions.
 
 ## Assets
 
 - `app-debug.apk` - installable debug build for Android 8.0 and newer.
-- `app-release.aab` - Play Console bundle. CI signs it with your upload key when
-  the signing secrets exist; otherwise the fallback is debug-signed for testing.
-- `deepai-desktop-bridge.zip` - portable Windows bridge without Android files,
-  local environment files, or `node_modules`.
+- `app-release.aab` - Play Console bundle. CI signs it with the upload key
+  when the signing secrets exist; otherwise it is a test artifact.
+- `deepai-desktop-bridge.zip` - portable Windows bridge without local
+  environment files, `.bridge-data`, or `node_modules`.
 
-## Android highlights
+## Verification
 
-- Third-party cookies are enabled for the proxied workspace so the bridge
-  session survives the desktop login flow.
-- A page error can no longer be overwritten by a late `onPageFinished` and
-  falsely show `Connected`.
-- A crashed WebView renderer is destroyed and recreated instead of leaving a
-  black surface.
-- The top bar collapses to give the workspace more height, with a floating
-  button to restore it.
-- When every saved route fails, the app can fetch a private-Gist recovery
-  document, validate its GitHub host, and save the fresh local, Tailscale, or
-  public route.
-- The QR parser keeps `gistRawUrl` but never exposes it to page JavaScript.
-
-## Bridge highlights
-
-- The bridge asks the desktop to enable Network access and switches the
-  exposure mode to `network-accessible` automatically through local CDP.
-- Backend sessions are revalidated every four minutes and recreated from CDP
-  when they expire.
-- HTTP and WebSocket requests now carry the exact backend `Origin` and `Host`
-  headers expected by the integrated server; cookies are merged both ways.
-- The last Tailscale address is persisted by bridge port in
-  `.bridge-data/endpoints.json`, so a temporary detection failure no longer
-  removes the stable route from the QR.
-- Optional private-Gist recovery publishes fresh routes when the Cloudflare
-  tunnel changes. The document contains no bridge token and logs never print
-  the GitHub token or the raw Gist URL.
+- Live CDP test confirmed the zero-height viewport chain and the repaired
+  705px workspace height on device `23090RA98C`.
+- The workspace screenshot after the repair showed the chat history,
+  composer, and sidebar controls instead of a black panel.
+- WebSocket trace showed a `101` handshake and bidirectional RPC frames
+  through the Cloudflare tunnel.
+- Bridge modules pass `node --check`; Android unit tests and both app
+  artifacts are built by GitHub Actions with no local Gradle run.
 
 ## Security
 
@@ -58,16 +66,12 @@ capability; keep it out of screenshots, issues, and logs.
 Re-pair every phone if the bridge token, GitHub token, or Gist raw URL is
 exposed.
 
-## Upgrade from 2.1.0
+## Upgrade from 2.1.1
 
 Replace the bridge folder with the new ZIP, keep your `.env` and
 `.bridge-data/`, then restart `start.bat`.
 
 Install the new APK over the old one. The pairing is retained.
-
-To enable route recovery, add `GIST_TOKEN` to `.env`. Leave `GIST_ID` empty
-to create a private Gist automatically, or point it at an existing private
-Gist. The next QR includes `gistRawUrl`.
 
 ## Privacy
 
@@ -82,11 +86,3 @@ The source copy is in `PRIVACY_POLICY.md`.
 2. Download and extract `deepai-desktop-bridge.zip` on the Windows PC.
 3. Keep DeepAI Code open, then run `start.bat`.
 4. Scan the QR code from the Android app.
-
-## Verification
-
-- Bridge modules pass `node --check`.
-- Proxy integration test confirms exact `Host`, exact `Origin`, merged
-  cookies, and a bidirectional WebSocket echo.
-- Android unit tests and both artifacts are built by GitHub Actions; no local
-  Gradle run is used.

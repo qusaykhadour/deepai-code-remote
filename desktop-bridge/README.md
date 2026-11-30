@@ -54,7 +54,7 @@ The QR contains JSON in this shape:
 ```json
 {
   "protocol": 3,
-  "version": "2.1.1",
+  "version": "2.1.2",
   "localUrl": "http://192.168.1.20:3774",
   "tailscaleUrl": "http://100.x.y.z:3774",
   "publicUrl": "https://example.trycloudflare.com",
@@ -121,7 +121,7 @@ Keep DeepAI Code open, and start it with the debug port when automatic discovery
 **`GET /__bridge/health`** is public and returns bridge status without secrets.
 
 ```json
-{"ok":true,"service":"deepai-code-remote","version":"2.1.1","backend":"ready","tunnel":false,"recovery":"disabled"}
+{"ok":true,"service":"deepai-code-remote","version":"2.1.2","backend":"ready","tunnel":false,"recovery":"disabled"}
 ```
 
 **`GET /__bridge/connect`** serves the fragment-token pairing page.

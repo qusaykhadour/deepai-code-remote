@@ -2,6 +2,22 @@
 
 const httpProxy = require('http-proxy');
 
+const CHROME_VERSION = /Chrome\/([0-9.]+)/;
+const ANDROID_VERSION = /Android\s+([^;)]+)/;
+const UNSAFE_VERSION = /[^0-9A-Za-z._-]/g;
+
+function normalizeUserAgent(value) {
+  const userAgent = String(value || '');
+  if (!userAgent) return userAgent;
+  if (!/\bwv\b/i.test(userAgent) && !/Version\/4\.0/i.test(userAgent)) return userAgent;
+  const chrome = CHROME_VERSION.exec(userAgent);
+  const android = ANDROID_VERSION.exec(userAgent);
+  const chromeVersion = chrome ? chrome[1] : '131.0.0.0';
+  const androidVersion = android ? android[1].trim().replace(UNSAFE_VERSION, '') : '';
+  return 'Mozilla/5.0 (Linux; Android ' + (androidVersion || '10') + '; K) ' +
+    'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' + chromeVersion + ' Mobile Safari/537.36';
+}
+
 function cookieName(value) {
   const index = String(value).indexOf('=');
   return index === -1 ? '' : String(value).slice(0, index).trim();
@@ -52,6 +68,16 @@ function createBridgeProxy(options) {
 
   function prepare(proxyRequest, request) {
     proxyRequest.setHeader('cookie', mergeCookies(request.headers.cookie, auth.cookie, bridgeCookieName));
+    const incomingUserAgent = request.headers['user-agent'];
+    const browserUserAgent = normalizeUserAgent(incomingUserAgent);
+    if (browserUserAgent) proxyRequest.setHeader('user-agent', browserUserAgent);
+    else proxyRequest.removeHeader('user-agent');
+    const webViewHints = /Android WebView/i.test(String(request.headers['sec-ch-ua'] || ''));
+    if (browserUserAgent !== incomingUserAgent || webViewHints) {
+      for (const header of ['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform', 'sec-ch-ua-full-version-list']) {
+        proxyRequest.removeHeader(header);
+      }
+    }
     proxyRequest.setHeader('origin', backendOrigin);
     proxyRequest.setHeader('host', backendHost);
     const referer = request.headers.referer;
@@ -105,4 +131,4 @@ function createBridgeProxy(options) {
   };
 }
 
-module.exports = { createBridgeProxy, mergeCookies };
+module.exports = { createBridgeProxy, mergeCookies, normalizeUserAgent };
