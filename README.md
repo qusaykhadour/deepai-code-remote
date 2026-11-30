@@ -10,8 +10,8 @@
 
 <p>
   <a href="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml"><img src="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml/badge.svg?branch=main" alt="Build status"></a>
-  <a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest"><img src="https://img.shields.io/github/v/release/qusaykhadour/deepai-code-remote?style=flat-square" alt="Latest release"></a>
-  <a href="https://github.com/qusaykhadour/deepai-code-remote/blob/main/LICENSE"><img src="https://img.shields.io/github/license/qusaykhadour/deepai-code-remote?style=flat-square" alt="MIT License"></a>
+  <a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.2-0ea5e9?style=flat-square" alt="Latest release: v2.1.2"></a>
+  <a href="https://github.com/qusaykhadour/deepai-code-remote/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p>
@@ -36,7 +36,7 @@ DeepAI Code is desktop software. A phone browser is a poor remote control for a 
 DeepAI Code Remote keeps the real workspace and adds the missing mobile shell:
 
 - **One private path** from the phone to the desktop, over LAN, Tailscale, or a Cloudflare Quick Tunnel.
-- **No central relay or account**; the bridge forwards to the server already running on your computer.
+- **No application relay or account**; the bridge forwards directly to the server on your computer, and Cloudflare only carries the optional tunnel.
 - **The desktop session stays on the desktop**; the phone gets only a scoped bridge session.
 - **A native Android shell** with QR pairing, route health checks, uploads, downloads, and unpair.
 
