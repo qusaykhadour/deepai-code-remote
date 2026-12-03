@@ -1,5 +1,7 @@
 ' Starts the DeepAI Code remote bridge without a console window.
-' Used by the Startup shortcut installed by install-autostart.bat.
+' Used by the Scheduled Task installed by install-autostart.bat and by start.bat.
+' If port 3774 is already owned by another bridge, server.js logs one warning
+' and exits, so this launcher never creates a second listener.
 Option Explicit
 
 Dim fso, shell, baseDir, logDir, logPath, oldLog, command

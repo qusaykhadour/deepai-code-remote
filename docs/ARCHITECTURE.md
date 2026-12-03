@@ -66,17 +66,30 @@ The client now does two things before and after page load:
 
 The bridge also normalizes legacy WebView user agents and removes contradictory `sec-ch-ua` client hints. This is defense in depth for older clients and for page code that inspects client hints.
 
-Version 2.2.1 expands that compatibility layer for portrait and landscape phones. It runs at `700px` or less in either dimension, including a height of `450px` or less, and does five things:
+Version 2.2.2 keeps that layer narrow. The client injects one stylesheet and one direction pass that touch workspace surfaces only:
 
-1. Portals menus, dialogs, sheets, drawers, the model picker, and thread details above the workspace at `z-index: 10000`, bounded to `96vw` and `85vh`.
-2. Sizes the details positioner and popup to their content, then clamps them back inside the viewport.
-3. Keeps the tab strip, titlebar, and window buttons `dir="ltr"`; only conversation paragraphs, list items, and quotes receive `dir="auto"` and plaintext bidi isolation.
-4. Truncates tab titles with ellipsis and reserves a real flex slot for the close button.
-5. On short screens, scrolls the sidebar lists vertically and keeps the composer to a compact two-row height.
+1. The tab strip stays `dir="ltr"`, tab titles truncate with `text-overflow: ellipsis`, and the close button keeps a reserved inline slot instead of an absolute overlay.
+2. Conversation paragraphs, list items, quotes, and headings receive `dir="auto"` with `unicode-bidi: plaintext`; nothing else in the workspace changes direction.
+3. At a height of `450px` or less the composer keeps a compact editor and hides the attachment and context bands.
+4. Below `420px` in portrait the model row wraps to its own line instead of clipping the active model name.
 
-The native Compose shell hides its top bar and status card `2,000 ms` after `Connected`. Pressing the top bar restarts that timer; the floating control reveals the bars and starts a fresh `2,000 ms` window; `^` hides them immediately.
+The repair deliberately leaves portals, dialogs, popovers, sheets, drawers, and the sidebar alone. Version 2.2.1 overrode them with `z-index: 10000`, `96vw`, and `85vh`; 2.2.2 removed those rules because the desktop shell already places those overlays, and the override made panels jump and menus open in the wrong place.
+
+The native Compose shell hides its top bar and status card `2,000 ms` after the workspace reports `Connected`. A manual reveal through the floating chip keeps them for `3,500 ms`, `^` hides them immediately, and a disconnect restores both bars.
 
 The repair is intentionally narrow. It does not rewrite application content, intercept messages, or inject credentials.
+
+## Background bridge and pairing window
+
+`install-autostart.bat` registers the per-user Scheduled Task `DeepAI Code Remote Bridge`. At Windows sign-in the task runs `run-bridge-hidden.vbs` through `wscript.exe`, so no console window appears. The task allows one instance, and the bridge itself refuses to bind port `3774` twice: the second copy logs one warning and exits, which keeps autostart and a manual start from fighting over the listener.
+
+`start.bat` is the re-pair path:
+
+1. It stops only the `node.exe` process that owns `3774`; other Node.js processes are left running.
+2. It deletes the `.bridge-data/pairing.json` flag and starts `run-bridge-hidden.vbs`.
+3. It waits for `/__bridge/health`, then opens a temporary console window.
+4. That window renders the QR and the loopback pairing page link from `/__bridge/pairing.json` and polls `/__bridge/pairing-status`.
+5. On the first authenticated request from the phone, the bridge writes the pairing flag and the window closes itself. The bridge keeps running hidden.
 
 ## Trust boundaries
 

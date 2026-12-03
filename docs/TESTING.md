@@ -73,7 +73,7 @@ The WebSocket trace showed a `101` handshake and bidirectional RPC frames throug
 
 These values are evidence for that release, not a substitute for the unit tests or the tagged CI run.
 
-## Live verification for 2.2.1
+## Live verification for 2.2.1 (historical overlay measurements)
 
 The mobile repair was checked through Chrome DevTools Protocol at `360x800` and `800x360`:
 
@@ -83,7 +83,9 @@ The mobile repair was checked through Chrome DevTools Protocol at `360x800` and 
 - The sidebar switched the active conversation end to end.
 - The model picker and details panel opened from their real controls without clipping.
 
-These checks cover the layout changes in this release; they do not replace the tagged CI build or a physical-device smoke test.
+These checks cover the layout changes in that release; they do not replace the tagged CI build or a physical-device smoke test.
+
+Version 2.2.2 removed the global `z-index: 10000`, `96vw`, and `85vh` overlay rules those measurements described, so the overlay geometry above is history. Re-measure the workspace with the 2.2.2 build before quoting it.
 
 ## Manual test matrix
 
@@ -97,7 +99,9 @@ Run these before a feature release when the relevant device or network is availa
 | Tailscale | Disable Wi-Fi, use the tailnet address, and send a chat message. |
 | Cloud tunnel | Use the HTTPS route and confirm the status is not HTTP. |
 | Viewport | Rotate the phone, open and close the keyboard, and confirm the composer stays visible. |
-| Auto-hide | Wait 2 seconds after `Connected`, confirm the bars hide, reveal them, wait 2 seconds without pressing, then disconnect and confirm they return. |
+| Auto-hide | Wait 2 seconds after `Connected` and confirm the bars hide; reveal them with the floating chip and confirm they hide again after 3.5 seconds; press `^` and confirm an immediate hide; disconnect and confirm both bars return. |
+| Pairing window | Run `start.bat`, confirm one window shows the QR and the pairing page link, pair the phone, and confirm the window closes while the bridge keeps listening on `3774`. |
+| Autostart | Sign out and back in, confirm the bridge starts with no console window, and confirm a second copy exits without a second listener on `3774`. |
 | Portrait | At `360x800`, open the sidebar, select a conversation, then open the thread menu, details, and model picker; confirm no content is clipped. |
 | Landscape | At `800x360`, scroll the project and chat lists, open details, and confirm the composer stays compact and above the keyboard. |
 | WebSocket | Send a message, receive a streamed response, and reconnect after backgrounding the app. |

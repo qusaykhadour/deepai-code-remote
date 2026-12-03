@@ -4,8 +4,8 @@ This is the maintainer checklist for a production release. The Android build run
 
 ## Version rules
 
-- `versionName` follows semantic versioning: `2.2.1`.
-- `versionCode` is a positive integer that increases for every published Android build. The current release uses `7`.
+- `versionName` follows semantic versioning: `2.2.2`.
+- `versionCode` is a positive integer that increases for every published Android build. The current release uses `8`.
 - The bridge `package.json` version and the `VERSION` constant in `desktop-bridge/server.js` must match the release.
 - The QR payload reports the same version so a stale bridge is visible during pairing.
 
@@ -32,9 +32,9 @@ From a clean `main` checkout, using the next patch as an example:
 
 ```bash
 git status --short
-git tag -a v2.2.1 -m "DeepAI Code Remote 2.2.1"
+git tag -a v2.2.2 -m "DeepAI Code Remote 2.2.2"
 git push origin main
-git push origin v2.2.1
+git push origin v2.2.2
 ```
 
 The tag starts [`.github/workflows/android-release.yml`](../.github/workflows/android-release.yml). It runs unit tests, builds both Android artifacts, creates the bridge ZIP, generates `SHA256SUMS`, and creates the GitHub Release.

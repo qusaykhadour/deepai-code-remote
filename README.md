@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml"><img src="https://github.com/qusaykhadour/deepai-code-remote/actions/workflows/android-release.yml/badge.svg?branch=main" alt="Build status"></a>
-  <a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest"><img src="https://img.shields.io/badge/release-v2.2.1-0ea5e9?style=flat-square" alt="Latest release: v2.2.1"></a>
+  <a href="https://github.com/qusaykhadour/deepai-code-remote/releases/latest"><img src="https://img.shields.io/badge/release-v2.2.2-0ea5e9?style=flat-square" alt="Latest release: v2.2.2"></a>
   <a href="https://github.com/qusaykhadour/deepai-code-remote/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -27,7 +27,7 @@
 
 ---
 
-> **Current release: v2.2.1.** Hides the phone chrome 2 seconds after connect, collapses it again 2 seconds after a manual reveal, keeps every workspace overlay inside the phone viewport, and fixes portrait and landscape layouts. Read the [release notes](RELEASE_NOTES.md).
+> **Current release: v2.2.2.** Keeps the workspace repairs inside the chat surface, hides the phone chrome 2 seconds after connect and 3.5 seconds after a manual reveal, and turns the desktop bridge into a silent background service with a self-closing pairing window. Read the [release notes](RELEASE_NOTES.md).
 
 ## Why this exists
 
@@ -59,8 +59,8 @@ Read the [architecture guide](docs/ARCHITECTURE.md) for the full pairing, routin
 - Full desktop workspace in a hardened WebView, with WebSocket streaming and third-party cookies.
 - Standard Android Chrome user agent instead of the WebView `wv` identity.
 - Pixel-height viewport fallback for WebView builds that report `vh`, `dvh`, and `svh` as zero.
-- Auto-hiding top bar and status card after `Connected`, with an always-available floating restore control.
-- Mobile workspace repair for clamped popovers, safe tab titles, readable direction, and a two-row composer that keeps the active model name visible.
+- Auto-hiding top bar and status card after `Connected` (`2 s` on connect, `3.5 s` after a manual reveal), with an always-available floating restore chip and an immediate `^` hide action.
+- Workspace-scoped repair for safe tab titles, readable conversation direction, and a portrait/landscape composer that keeps the active model name visible. Portals, dialogs, popovers, and the sidebar are left to the desktop shell.
 - Renderer-crash recovery and protection against false `Connected` states.
 - Local Wi-Fi, Tailscale, and Cloud Tunnel routes with health checks and automatic reconnect.
 - QR pairing, manual pairing-link fallback, encrypted token storage, and complete unpair.
@@ -73,8 +73,8 @@ Read the [architecture guide](docs/ARCHITECTURE.md) for the full pairing, routin
 - Exact backend `Origin` and `Host` headers with cookie merging.
 - Optional Cloudflare Quick Tunnel, Tailscale detection, and private-Gist route recovery.
 - Stable Tailscale endpoint persistence and sanitized logs.
-- Version 2.2.1 keeps the same authenticated proxy and tunnel behavior; the release focuses on small-screen layout and interaction.
-- Portable Windows launcher, hidden autostart, and one-command start.
+- Version 2.2.2 keeps the same authenticated proxy and tunnel behavior; the release focuses on the phone shell timing and on silent, self-repairing bridge startup.
+- Portable Windows launcher, scheduled silent autostart, and a one-command re-pair window that closes itself once the phone connects.
 
 ## Quick start
 
@@ -95,7 +95,7 @@ Open the [latest release](https://github.com/qusaykhadour/deepai-code-remote/rel
 4. Double-click `start.bat`.
 5. Allow Node.js on private networks if Windows Firewall asks.
 
-The launcher installs dependencies, opens DeepAI Code with the debug port when needed, starts the bridge on port `3774`, and prints one QR code.
+The launcher stops only the previous bridge process that owns port `3774`, starts the bridge hidden, opens one temporary window with the pairing QR and the pairing page link, and closes that window by itself once the phone connects.
 
 On macOS or Linux, run `npm install` and then `node server.js` in `desktop-bridge`.
 
@@ -148,17 +148,17 @@ From the extracted bridge folder, run once:
 install-autostart.bat
 ```
 
-This creates a silent bridge startup shortcut and a desktop shortcut that opens DeepAI Code with the debug port.
+This registers the per-user Scheduled Task `DeepAI Code Remote Bridge`, which starts the bridge at Windows sign-in through `wscript.exe` with no console window and one instance only, plus a desktop shortcut that opens DeepAI Code with the debug port. The old Startup shortcut is removed during the migration.
 
-Output goes to `logs/bridge.log`. The hidden launcher suppresses the QR so the token is not written to the log. To pair, open `http://127.0.0.1:3774/__bridge/pairing` on the same computer and scan it.
+Output goes to `logs/bridge.log`. The hidden launcher suppresses the QR so the token is not written to the log. To pair a phone while it runs, run `start.bat` once: it restarts the bridge, shows the QR in a temporary window, and closes that window as soon as the phone connects.
 
-Remove both shortcuts with `uninstall-autostart.bat`.
+Remove the task and both shortcuts with `uninstall-autostart.bat`.
 
 ## Release integrity
 
 Every tagged release publishes the APK, AAB, bridge ZIP, and `SHA256SUMS`.
 
-The v2.2.1 AAB is signed with the project release key:
+The v2.2.2 AAB is signed with the project release key:
 
 ```text
 CN=Qusay Khadour, OU=Development, O=Qusay Khadour, L=Damascus, ST=Damascus, C=SY

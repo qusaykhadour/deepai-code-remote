@@ -46,24 +46,64 @@ class WebViewCompatibilityTest {
     }
 
     @Test
-    fun workspaceRepairTargetsPhoneOverlaysAndComposer() {
-        val script = workspaceUiRepairScript()
-        assertTrue(script.contains("deepai-workspace-mobile-repair"))
-        assertTrue(script.contains("96vw"))
-        assertTrue(script.contains("max-height:85vh"))
-        assertTrue(script.contains("max-height: 450px"))
-        assertTrue(script.contains("data-slot=\"popover-positioner\""))
-        assertTrue(script.contains("text-overflow:ellipsis"))
-        assertTrue(script.contains("composer-context-strip"))
-        assertTrue(script.contains("window.innerHeight <= 450"))
+    fun workspaceLayoutRepairsTargetOnlyWorkspaceSurfaces() {
+        val script = workspaceLayoutScript()
+        assertTrue(script.contains("deepai-workspace-layout"))
+        assertTrue(script.contains("[data-workspace-tab-strip]"))
+        assertTrue(script.contains("[data-message-id] p"))
+        assertTrue(script.contains("unicode-bidi: plaintext"))
+        assertTrue(script.contains("MutationObserver"))
+        assertTrue(script.contains("childList: true"))
+        assertFalse(script.contains("attributes: true"))
     }
 
     @Test
-    fun workspaceRepairKeepsBidiScopeOnMessageContent() {
-        val script = workspaceUiRepairScript()
-        assertTrue(script.contains("[data-message-id] p"))
-        assertTrue(script.contains("article p"))
-        assertTrue(script.contains("removeAttribute('dir')"))
-        assertTrue(script.contains("data-workspace-tab-strip"))
+    fun workspaceLayoutKeepsTheTabTitleAwayFromTheCloseButton() {
+        val script = workspaceLayoutScript()
+        assertTrue(script.contains("text-overflow: ellipsis"))
+        assertTrue(script.contains("padding-inline: 8px 32px"))
+        assertTrue(script.contains("right: 4px"))
+        assertTrue(script.contains("translate: 0 0"))
+        assertTrue(script.contains("setAttribute('dir', 'ltr')"))
+    }
+
+    @Test
+    fun workspaceLayoutCompactsTheLandscapeComposer() {
+        val script = workspaceLayoutScript()
+        assertTrue(script.contains("@media (max-height: 450px)"))
+        assertTrue(script.contains("min-height: 36px"))
+        assertTrue(script.contains("max-height: 64px"))
+        assertTrue(script.contains("padding: 4px 12px 2px"))
+        assertTrue(script.contains("[data-slot=\"composer-context-strip\"]"))
+        assertTrue(script.contains("display: none"))
+    }
+
+    @Test
+    fun workspaceLayoutWrapsThePortraitComposerInsteadOfClippingIt() {
+        val script = workspaceLayoutScript()
+        assertTrue(script.contains("@media (max-width: 420px) and (orientation: portrait)"))
+        assertTrue(script.contains("flex-wrap: wrap"))
+        assertTrue(script.contains("max-width: 137px"))
+        assertTrue(script.contains("[data-chat-provider-model-picker-label]"))
+    }
+
+    @Test
+    fun workspaceLayoutMarksOnlyConversationProseAsAutoDirection() {
+        val script = workspaceLayoutScript()
+        assertTrue(script.contains("setAttribute('dir', 'auto')"))
+        assertTrue(script.contains("[data-message-id] blockquote"))
+        assertTrue(script.contains("[data-message-id] h1"))
+        assertTrue(script.contains("[data-message-id] h6"))
+    }
+
+    @Test
+    fun workspaceLayoutNeverTouchesPortalDialogOrPopoverContainers() {
+        val script = workspaceLayoutScript()
+        assertFalse(script.contains("[role=\"dialog\"]"))
+        assertFalse(script.contains("data-slot=\"dialog\""))
+        assertFalse(script.contains("data-slot=\"popover\""))
+        assertFalse(script.contains("#root"))
+        assertFalse(script.contains("position: fixed"))
+        assertFalse(script.contains("body {"))
     }
 }

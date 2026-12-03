@@ -10,6 +10,7 @@ const { BackendAuth, parseCredentialValue } = require('./lib/backend-auth');
 const { createBridgeProxy } = require('./lib/proxy');
 const { GistPublisher, buildRecoveryDocument } = require('./lib/gist');
 const { loadStableTailscale, saveStableTailscale } = require('./lib/endpoints');
+const { createPairingTracker } = require('./lib/pairing-state');
 const { startTunnel } = require('./lib/tunnel');
 const { landingPage, connectPage, setupPage, pairingPage } = require('./lib/pages');
 const { paint, C, info, success, warn, failure, debug } = require('./lib/log');
@@ -18,7 +19,7 @@ const {
   pickLanAddress, detectTailscaleAddress, baseUrlFor, isHttpsRequest,
 } = require('./lib/net');
 
-const VERSION = '2.2.1';
+const VERSION = '2.2.2';
 const PROTOCOL = 3;
 const ROOT = __dirname;
 const ENV_FILE = path.join(ROOT, '.env');
@@ -264,6 +265,7 @@ async function main() {
   const autoDiscover = cli.autoDiscover !== undefined ? Boolean(cli.autoDiscover) : envBool('AUTO_DISCOVER_BACKEND', true);
   const token = ensureToken(cli.token);
   const sessionValue = crypto.createHmac('sha256', token).update('deepai-bridge-session-v1').digest('base64url');
+  const pairing = createPairingTracker(ROOT);
 
   const localUrl = baseUrlFor(pickLanAddress(cli.lanHost || process.env.LAN_HOST), port);
   const stableTailscaleUrl = loadStableTailscale(ROOT, port);
@@ -491,6 +493,32 @@ async function main() {
         return;
       }
 
+      if (pathname === '/__bridge/pairing.json') {
+        if (!isLocalPairingRequest(request)) {
+          sendJson(response, 403, { ok: false, error: 'Local access only.' });
+          return;
+        }
+        sendJson(response, 200, payload());
+        return;
+      }
+
+      if (pathname === '/__bridge/pairing-status') {
+        if (!isLocalPairingRequest(request)) {
+          sendJson(response, 403, { ok: false, error: 'Local access only.' });
+          return;
+        }
+        const state = pairing.snapshot();
+        sendJson(response, 200, {
+          ok: true,
+          version: VERSION,
+          port: port,
+          paired: state.paired,
+          pairedAt: state.pairedAt,
+          backend: auth.ready ? 'ready' : 'pairing',
+        });
+        return;
+      }
+
       if (pathname === '/__bridge/health') {
         sendJson(response, 200, {
           ok: true,
@@ -525,6 +553,10 @@ async function main() {
         }
         sendJson(response, 401, { ok: false, error: 'Pair this device with the bridge QR.' });
         return;
+      }
+
+      if (pairing.markPaired()) {
+        success('A phone completed its first authenticated connection.');
       }
 
       if (!(await ensureBackend())) {
@@ -566,6 +598,9 @@ async function main() {
         rejectUpgrade(socket, 401, 'Unauthorized');
         return;
       }
+      if (pairing.markPaired()) {
+        success('A phone completed its first authenticated connection.');
+      }
       if (!(await ensureBackend())) {
         rejectUpgrade(socket, 503, 'Desktop authentication is not ready');
         return;
@@ -577,13 +612,26 @@ async function main() {
     }
   });
 
-  await new Promise(function (resolve, reject) {
-    server.once('error', reject);
-    server.listen(port, host, function () {
-      server.off('error', reject);
-      resolve();
+  let alreadyRunning = false;
+  try {
+    await new Promise(function (resolve, reject) {
+      server.once('error', reject);
+      server.listen(port, host, function () {
+        server.off('error', reject);
+        resolve();
+      });
     });
-  });
+  } catch (error) {
+    if (error && error.code === 'EADDRINUSE') {
+      // Another bridge already owns the port. Exit quietly so autostart and a
+      // manual start.bat never fight over the same listener.
+      warn('Port ' + port + ' is already in use by another bridge. This instance will exit.');
+      alreadyRunning = true;
+    } else {
+      throw error;
+    }
+  }
+  if (alreadyRunning) return;
 
   console.log('');
   success('DeepAI Code Remote Bridge v' + VERSION + ' is listening on ' + host + ':' + port);

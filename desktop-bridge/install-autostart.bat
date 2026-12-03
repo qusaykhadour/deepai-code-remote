@@ -7,8 +7,10 @@ echo ==========================================================
 echo   DeepAI Code Remote - Autostart installer
 echo ==========================================================
 echo.
-echo This creates a silent bridge startup entry and a desktop
-echo shortcut that launches DeepAI Code with the debug port.
+echo This registers a per-user Scheduled Task that starts the
+echo bridge silently at Windows sign-in (wscript.exe, no console
+echo window, one instance only) and a desktop shortcut that
+echo launches DeepAI Code with the debug port.
 echo No administrator rights are required.
 echo.
 

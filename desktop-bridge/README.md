@@ -23,12 +23,11 @@ start.bat
 
 The Windows launcher:
 
-1. checks Node.js and installs dependencies when needed;
+1. checks Node.js, stops only the `node.exe` process that owns port `3774`, and installs dependencies when needed;
 2. finds DeepAI Code and opens it with `--remote-debugging-port=9222` when necessary;
-3. starts `node server.js`;
-4. prints one pairing QR with every available address.
-
-Keep the terminal open while you pair the phone.
+3. starts the bridge hidden through `wscript.exe` (`run-bridge-hidden.vbs`);
+4. opens one temporary pairing window with the QR, the route addresses, and the loopback pairing page link;
+5. closes that window by itself on the first authenticated connection from the phone and leaves the bridge running in the background.
 
 Manual start:
 
@@ -56,7 +55,7 @@ The QR contains JSON in this shape:
 ```json
 {
   "protocol": 3,
-  "version": "2.2.1",
+  "version": "2.2.2",
   "localUrl": "http://192.168.1.20:3774",
   "tailscaleUrl": "http://100.x.y.z:3774",
   "publicUrl": "https://example.trycloudflare.com",
@@ -76,9 +75,9 @@ The app probes `/__bridge/health` on each candidate and opens the first reachabl
 
 The bridge normalizes legacy Android WebView user agents before proxying them to the desktop. It removes the `; wv` product token and `Version/4.0` prefix, and removes contradictory `sec-ch-ua` client hints when normalization is required. Requests already using a regular Chrome identity pass through unchanged.
 
-The Android 2.2.1 client also sets a standard Chrome user agent directly. The bridge normalization is defense in depth for older clients.
+The Android 2.2.2 client also sets a standard Chrome user agent directly. The bridge normalization is defense in depth for older clients.
 
-The 2.2.1 client injects its mobile layout repair after the workspace loads. The bridge proxy, authentication, and tunnel behavior are unchanged in this release.
+The 2.2.2 client injects a workspace-scoped layout repair after the workspace loads: tab titles, conversation direction, and the short-screen and portrait composer. It leaves portals, dialogs, popovers, sheets, drawers, and the sidebar to the desktop shell. The bridge proxy, authentication, and tunnel behavior are unchanged in this release.
 
 ### Browser pairing
 
@@ -131,7 +130,7 @@ Keep DeepAI Code open, and start it with the debug port when automatic discovery
 **`GET /__bridge/health`** is public and returns bridge status without secrets.
 
 ```json
-{"ok":true,"service":"deepai-code-remote","version":"2.2.1","backend":"ready","tunnel":false,"recovery":"disabled"}
+{"ok":true,"service":"deepai-code-remote","version":"2.2.2","backend":"ready","tunnel":false,"recovery":"disabled"}
 ```
 
 **`GET /__bridge/connect`** serves the fragment-token pairing page.
@@ -139,6 +138,15 @@ Keep DeepAI Code open, and start it with the debug port when automatic discovery
 **`GET /__bridge/pairing`** renders the current QR for a browser on the
 computer itself. It is rejected for LAN and tunnel requests, and it is the
 pairing path when the bridge runs hidden at sign-in.
+
+**`GET /__bridge/pairing.json`** returns the raw pairing payload for
+`pair-window.js`. Loopback only; it contains the bridge token, so it is never
+served to a LAN, Tailscale, or tunnel request.
+
+**`GET /__bridge/pairing-status`** returns `{paired, pairedAt, version, port}`
+for the pairing window. Loopback only. `paired` turns `true` on the first
+authenticated request from a phone and is persisted in
+`.bridge-data/pairing.json` as a flag and a timestamp, never a token.
 
 **`POST /__bridge/session`** accepts `{"token":"..."}` and sets the bridge cookie.
 
@@ -222,7 +230,8 @@ Copy `.env.example` to `.env` to override defaults.
   tunnel and Tailscale addresses; keep it out of screenshots and issues.
 - Rotate by stopping the bridge, deleting `SECRET_TOKEN` from `.env`, and starting again; then re-pair every phone.
 - `.env`, `.bridge-data/`, logs, and `node_modules/` are ignored by Git.
-- Hidden autostart suppresses the QR; the token is not written to its log.
+- Hidden autostart suppresses the QR; the token is not written to its log. The pairing window renders the QR on screen only.
+- `.bridge-data/pairing.json` holds a paired flag and a timestamp, never a token or an address.
 - The bridge does not provide a shell or arbitrary file system API; it only proxies the DeepAI Code server you already run.
 - Cloudflare Quick Tunnel URLs are unlisted but not secret; the bridge cookie still gates every request.
 - Never paste a QR code, token, private Gist raw URL, or backend cookie into an issue or log.
@@ -233,13 +242,16 @@ Copy `.env.example` to `.env` to override defaults.
 install-autostart.bat
 ```
 
-This installs a Startup shortcut for `run-bridge-hidden.vbs` and a desktop shortcut that opens DeepAI Code with the debug port.
+This registers the per-user Scheduled Task `DeepAI Code Remote Bridge`. At Windows sign-in the task runs `run-bridge-hidden.vbs` through `wscript.exe` with no console window, no visible task, and one instance only. It also installs a desktop shortcut that opens DeepAI Code with the debug port, and removes the older Startup-folder shortcut when it is present.
+
+The bridge refuses to bind port `3774` twice: a second copy logs one warning and exits, so autostart and `start.bat` never fight over the listener.
 
 Logs are written to `logs/bridge.log`. No administrator rights are required.
 
 The hidden launcher passes `--no-qr`, so the token never appears in the log.
-To pair while it is running, open this address on the same computer and scan
-the QR:
+To pair a phone, run `start.bat`: it restarts the bridge, shows the QR in a
+temporary window, and closes that window once the phone connects. You can also
+open this address on the same computer and scan the QR:
 
 ```text
 http://127.0.0.1:3774/__bridge/pairing
@@ -248,7 +260,7 @@ http://127.0.0.1:3774/__bridge/pairing
 The page is served only to loopback requests. It is blocked through LAN and
 the Cloudflare tunnel.
 
-Remove the shortcuts with:
+Remove the task and the shortcuts with:
 
 ```bat
 uninstall-autostart.bat
@@ -288,6 +300,11 @@ URL; it retries setup every five minutes.
 ## Files
 
 - `server.js` - routing, pairing, QR, and process lifecycle.
+- `start.bat` - smart re-pair launcher: port-specific restart, hidden start, pairing window.
+- `pair-window.js` - temporary QR window that closes itself on the first authenticated phone.
+- `run-bridge-hidden.vbs` - windowless bridge launcher used by autostart and `start.bat`.
+- `install-autostart.ps1` - Scheduled Task registration and desktop shortcut.
+- `lib/pairing-state.js` - the `.bridge-data/pairing.json` flag and timestamp.
 - `lib/backend-auth.js` - CDP discovery, Network access, token exchange, saved session.
 - `lib/proxy.js` - authenticated HTTP and WebSocket proxy.
 - `lib/gist.js` - private-Gist endpoint publisher.

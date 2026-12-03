@@ -1,33 +1,55 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title DeepAI Code Remote - Desktop Bridge
+title DeepAI Code Remote - start and pair
 cd /d "%~dp0"
 
+set "PORT=3774"
+set "BRIDGE_PORT=%PORT%"
+set "CDP_PORT=9222"
+set "VBS=%~dp0run-bridge-hidden.vbs"
+
 echo ==========================================================
-echo   DeepAI Code Remote - Desktop Bridge
+echo   DeepAI Code Remote - bridge and phone pairing
 echo ==========================================================
+echo.
+echo This window restarts the bridge, shows one pairing QR, and
+echo closes itself as soon as the phone is paired. The bridge
+echo keeps running in the background afterwards.
 echo.
 
 where node >nul 2>&1
-if errorlevel 1 (
-    echo Node.js 18 or newer is required.
-    echo Download it from https://nodejs.org and run this file again.
-    echo.
-    pause
-    exit /b 1
-)
+if errorlevel 1 goto nonode
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 18 ? 0 : 1)"
-if errorlevel 1 (
-    echo Node.js 18 or newer is required. Installed version is too old.
-    echo Download the current LTS from https://nodejs.org and run this file again.
-    echo.
-    pause
-    exit /b 1
-)
+if errorlevel 1 goto nonode
 
 rem ---------------------------------------------------------------------------
-rem Locate the DeepAI Code executable.
+rem 1. Stop only the node.exe process that owns the bridge port.
 rem ---------------------------------------------------------------------------
+echo Stopping the previous bridge on port %PORT%...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$conns = @(Get-NetTCPConnection -State Listen -LocalPort %PORT% -ErrorAction SilentlyContinue); $stopped = 0; foreach ($c in $conns) { $p = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue; if ($p -and $p.ProcessName -eq 'node') { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; $stopped = $stopped + 1 } }; if ($stopped -gt 0) { Write-Host ('Stopped ' + $stopped + ' bridge process.') } else { Write-Host 'No bridge process was running.' }"
+
+set /A WAIT=0
+:waitfree
+powershell -NoProfile -ExecutionPolicy Bypass -Command "if (Get-NetTCPConnection -State Listen -LocalPort %PORT% -ErrorAction SilentlyContinue) { exit 1 } else { exit 0 }" >nul 2>&1
+if errorlevel 1 (
+    set /A WAIT+=1
+    if !WAIT! GEQ 20 goto portbusy
+    timeout /t 1 /nobreak >nul
+    goto waitfree
+)
+
+rem Fresh pairing run: forget the previous "a phone is already paired" flag.
+if exist ".bridge-data\pairing.json" del /q ".bridge-data\pairing.json" >nul 2>&1
+
+rem ---------------------------------------------------------------------------
+rem 2. Make sure DeepAI Code listens on the debug port.
+rem ---------------------------------------------------------------------------
+call :checkport
+if not errorlevel 1 (
+    echo DeepAI Code is already listening on port %CDP_PORT%.
+    goto deps
+)
+
 set "APP_EXE="
 if defined DEEPAI_EXE if exist "%DEEPAI_EXE%" set "APP_EXE=%DEEPAI_EXE%"
 if not defined APP_EXE if exist "%LOCALAPPDATA%\Programs\deepai-code-desktop\DeepAI Code.exe" set "APP_EXE=%LOCALAPPDATA%\Programs\deepai-code-desktop\DeepAI Code.exe"
@@ -42,89 +64,112 @@ if not defined APP_EXE (
     for /f "delims=" %%P in ('dir /b /s "%ProgramFiles%\DeepAI Code.exe" 2^>nul') do if not defined APP_EXE set "APP_EXE=%%P"
 )
 
-if defined APP_EXE (
-    echo App: !APP_EXE!
-) else (
+if not defined APP_EXE (
     echo Could not find "DeepAI Code.exe".
-    echo Set DEEPAI_EXE to the full path of the app and run start.bat again.
-    echo The bridge will start anyway and keep retrying the debug port.
+    echo Set DEEPAI_EXE to its full path if the workspace shows the setup page.
+    goto deps
 )
-echo.
-
-rem ---------------------------------------------------------------------------
-rem Make sure the app is listening on the CDP port.
-rem ---------------------------------------------------------------------------
-call :checkport
-if not errorlevel 1 (
-    echo DeepAI Code is already listening on port 9222.
-    goto server
-)
-
-if not defined APP_EXE goto server
 
 tasklist /FI "IMAGENAME eq DeepAI Code.exe" 2>nul | findstr /I /C:"DeepAI Code.exe" >nul
 if errorlevel 1 goto startapp
 
-echo DeepAI Code is running without the remote debugging port.
-choice /C YN /N /M "Restart DeepAI Code now so the bridge can attach? [Y/N] "
-if errorlevel 2 goto server
+echo DeepAI Code is running without the debug port.
+choice /C YN /T 10 /D Y /N /M "Restart it so the bridge can attach? [Y/N] "
+if errorlevel 2 goto deps
 echo Closing DeepAI Code...
 taskkill /IM "DeepAI Code.exe" /F >nul 2>&1
 timeout /t 3 /nobreak >nul
 
 :startapp
-echo Starting DeepAI Code with remote debugging...
-start "" "!APP_EXE!" --remote-debugging-port=9222 --remote-allow-origins=*
-echo Waiting for port 9222...
+echo Starting DeepAI Code with the debug port...
+start "" "!APP_EXE!" --remote-debugging-port=%CDP_PORT% --remote-allow-origins=*
 set /A TRIES=0
-
-:waitloop
+:waitcdp
 call :checkport
-if not errorlevel 1 goto portready
+if not errorlevel 1 goto cdpready
 set /A TRIES+=1
-if !TRIES! GEQ 60 goto porttimeout
+if !TRIES! GEQ 60 goto cdptimeout
 timeout /t 1 /nobreak >nul
-goto waitloop
+goto waitcdp
 
-:porttimeout
-echo Warning: port 9222 did not open within 60 seconds.
-echo The bridge will keep retrying in the background.
-goto server
+:cdptimeout
+echo Warning: port %CDP_PORT% did not open within 60 seconds.
+echo The bridge keeps retrying in the background.
+goto deps
 
-:portready
-echo Debug port 9222 is ready.
+:cdpready
+echo Debug port %CDP_PORT% is ready.
 
 rem ---------------------------------------------------------------------------
-rem Install dependencies once, then start the bridge.
+rem 3. Install dependencies once, then start the bridge hidden.
 rem ---------------------------------------------------------------------------
-:server
-echo.
+:deps
 if not exist "node_modules\http-proxy\package.json" (
-    echo Installing dependencies...
+    echo Installing bridge dependencies...
     call npm install
     if errorlevel 1 (
         echo.
-        echo npm install failed. Check your internet connection and try again.
+        echo npm install failed. Check the internet connection and run start.bat again.
+        echo.
         pause
         exit /b 1
     )
 )
 
-echo Starting the bridge...
-echo If Windows Firewall asks, allow Node.js on private networks.
-echo.
-node server.js %*
-set "RC=%ERRORLEVEL%"
-if not "%RC%"=="0" (
+if not exist "%VBS%" (
+    echo run-bridge-hidden.vbs is missing from this folder.
+    echo Extract deepai-desktop-bridge.zip again and retry.
     echo.
-    echo The bridge stopped with exit code %RC%.
     pause
+    exit /b 1
 )
-endlocal & exit /b %RC%
+
+echo Starting the bridge in the background...
+start "" "%WINDIR%\System32\wscript.exe" //B //Nologo "%VBS%"
+
+set /A HWAIT=0
+:waithealth
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'http://127.0.0.1:%PORT%/__bridge/health'; if ($r.StatusCode -eq 200) { exit 0 } } catch { }; exit 1" >nul 2>&1
+if not errorlevel 1 goto ready
+set /A HWAIT+=1
+if !HWAIT! GEQ 60 goto nothealthy
+timeout /t 1 /nobreak >nul
+goto waithealth
+
+:nothealthy
+echo.
+echo The bridge did not answer on port %PORT% within 60 seconds.
+echo Open logs\bridge.log, then run start.bat again.
+echo.
+pause
+exit /b 1
+
+:ready
+echo Bridge is running in the background on port %PORT%.
+echo Opening the pairing window. It closes by itself once the phone is paired.
+echo.
+start "DeepAI Code Remote - Pair a phone" /d "%CD%" cmd /c node pair-window.js
+endlocal & exit /b 0
+
+:portbusy
+echo.
+echo Port %PORT% is still used by another program that is not node.exe.
+echo Close it, then run start.bat again.
+echo.
+pause
+exit /b 1
+
+:nonode
+echo.
+echo Node.js 18 or newer is required.
+echo Install the current LTS from https://nodejs.org and run start.bat again.
+echo.
+pause
+exit /b 1
 
 rem ---------------------------------------------------------------------------
 rem Subroutines
 rem ---------------------------------------------------------------------------
 :checkport
-powershell -NoProfile -ExecutionPolicy Bypass -Command "if (Get-NetTCPConnection -State Listen -LocalPort 9222 -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "if (Get-NetTCPConnection -State Listen -LocalPort %CDP_PORT% -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }" >nul 2>&1
 exit /b %errorlevel%

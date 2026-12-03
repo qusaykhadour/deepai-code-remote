@@ -83,8 +83,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -124,7 +122,6 @@ fun WebWorkspaceScreen(
     var endpoints by remember(pairing) { mutableStateOf(pairing.bridgeEndpoints()) }
     var recoveryAttempted by remember(pairing) { mutableStateOf(false) }
     var barsCollapsed by rememberSaveable { mutableStateOf(false) }
-    var barsInteraction by remember { mutableStateOf(0) }
     var renderGeneration by remember(pairing) { mutableStateOf(0) }
     var selected by remember(pairing) { mutableStateOf<BridgeEndpoint?>(null) }
     var status by remember(pairing) { mutableStateOf(ConnectionStatus.CONNECTING) }
@@ -136,6 +133,7 @@ fun WebWorkspaceScreen(
     var webView by remember(pairing) { mutableStateOf<WebView?>(null) }
     var fileCallback by remember(pairing) { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var revealCount by remember(pairing) { mutableStateOf(0) }
     var confirmUnpair by remember { mutableStateOf(false) }
     var retryJob by remember(pairing) { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
@@ -300,13 +298,16 @@ fun WebWorkspaceScreen(
         }
     }
 
-    LaunchedEffect(status, barsCollapsed, barsInteraction, menuOpen) {
+    // Connected phone: the first hide waits 2 s; every manual reveal gets 3.5 s
+    // before the bars step aside again. The `^` action always hides at once.
+    LaunchedEffect(status, barsCollapsed, menuOpen, revealCount) {
         if (status != ConnectionStatus.CONNECTED) {
             barsCollapsed = false
+            revealCount = 0
             return@LaunchedEffect
         }
         if (barsCollapsed || menuOpen) return@LaunchedEffect
-        delay(2_000)
+        delay(if (revealCount == 0) 2_000L else 3_500L)
         barsCollapsed = true
     }
 
@@ -319,18 +320,7 @@ fun WebWorkspaceScreen(
     Scaffold(
         topBar = {
             AnimatedVisibility(visible = !barsCollapsed) {
-            Column(
-                modifier = Modifier.pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.any { it.pressed && !it.previousPressed }) {
-                                barsInteraction++
-                            }
-                        }
-                    }
-                },
-            ) {
+            Column {
                 TopAppBar(
                     title = {
                         Column {
@@ -504,13 +494,13 @@ fun WebWorkspaceScreen(
                                 }
 
                                 override fun onPageCommitVisible(view: WebView?, url: String?) {
-                                    installWorkspaceRepair(view)
+                                    installWorkspaceRepairs(view)
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     if (pageHadError) return
                                     if (url.isNullOrBlank() || url == "about:blank") return
-                                    installWorkspaceRepair(view)
+                                    installWorkspaceRepairs(view)
                                     if (url.contains("/__bridge/connect")) {
                                         detail = "Verifying pairing"
                                         status = ConnectionStatus.CONNECTING
@@ -711,7 +701,7 @@ fun WebWorkspaceScreen(
                     tonalElevation = 3.dp,
                 ) {
                     IconButton(onClick = {
-                        barsInteraction++
+                        revealCount += 1
                         barsCollapsed = false
                     }) {
                         Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Show toolbar")
@@ -741,10 +731,9 @@ fun WebWorkspaceScreen(
     }
 }
 
-private fun installWorkspaceRepair(view: WebView?) {
+private fun installWorkspaceRepairs(view: WebView?) {
     view ?: return
-    view.evaluateJavascript(viewportRepairScript(), null)
-    view.evaluateJavascript(workspaceUiRepairScript(), null)
+    view.evaluateJavascript(viewportRepairScript() + "\n" + workspaceLayoutScript(), null)
 }
 
 @Composable

@@ -43,14 +43,14 @@ Start the bridge on the desktop:
 desktop-bridge\start.bat
 ```
 
-Keep the bridge terminal open and scan the QR code from the Android app.
+Keep the bridge running, then scan the QR code from the Android app. The pairing window closes itself once the phone connects.
 
 The QR payload contains:
 
 ```json
 {
   "protocol": 3,
-  "version": "2.2.1",
+  "version": "2.2.2",
   "localUrl": "http://192.168.1.20:3774",
   "tailscaleUrl": "http://100.x.y.z:3774",
   "publicUrl": "https://example.trycloudflare.com",
@@ -135,7 +135,7 @@ Actions.
 The workflow is `.github/workflows/android-release.yml`. It runs on pushes to
 `main`, on version tags, and manually.
 
-For a release, push a tag such as `v2.2.1`; the workflow runs unit tests, builds
+For a release, push a tag such as `v2.2.2`; the workflow runs unit tests, builds
 `app-debug.apk` and `app-release.aab`, creates
 `deepai-desktop-bridge.zip`, generates `SHA256SUMS`, and attaches those assets
 to the GitHub Release.
@@ -172,7 +172,7 @@ installation; see [Signing and verification](../docs/SIGNING.md).
 
 **The workspace is black or empty.**
 
-Update the app and bridge to 2.2.1 or newer. Older WebView builds can collapse
+Update the app and bridge to 2.2.2 or newer. Older WebView builds can collapse
 when CSS viewport units resolve to zero. If the problem remains, include the
 app version, Android version, device model, bridge version, and active route
 in a bug report; never include the pairing QR code or token.

@@ -23,6 +23,9 @@ desktop-bridge/deepai-desktop-bridge.zip
 .DS_Store
 Thumbs.db
 
+# Local visual preview
+_preview/
+
 # Android
 android-app/.gradle/
 android-app/.kotlin/

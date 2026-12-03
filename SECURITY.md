@@ -7,7 +7,7 @@ This page describes the security posture of version 2.2.x. It does not claim an 
 ## Supported versions
 
 - **2.2.x** - security fixes and supported releases.
-- **2.1.x and older** - no longer supported; update to 2.2.1 or newer.
+- **2.1.x and older** - no longer supported; update to 2.2.2 or newer.
 
 Security fixes are released on `main` and in a new patch tag. A previously published tag is never silently moved to different content.
 
